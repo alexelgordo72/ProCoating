@@ -133,95 +133,21 @@ sudo -u postgres psql -d procoatingdb -f ProCoating_FULL_Backup_*/1_database/pro
 - **Catalogs & Templates**: Maintenance types and equipment categories (`hours`, `mileage`, `calendar`, `condition`) with filtered checklist tasks.
 - **Service Origins**: `internal_procoating`, `work_order`, `rental`, and `client_shop`.
 - **Execution**: OK / Not OK radio buttons, meter readings, technician/supervisor/client signatures, photos, and deletion for non-`closed` orders with stock reversal.
-- **Alerts & Dashboard**: Post-closure scheduling (≤ 7d, 8–15d, 16–30d) plus monthly completed vs. scheduled overview in Dashboard.
-
----
-
-## Machine Learning & AI Integration
-
-### System Architecture Diagram
-
-```mermaid
-flowchart LR
-    M["Maintenance & Checklists"] --> API["REST API (Node.js)"]
-    E["Equipment & Rentals"] --> API
-    S["Spare Parts & POs"] --> API
-    API <--> DB[("PostgreSQL: procoatingdb")]
-    DB --> ETL["Feature Extraction"]
-    ETL --> MOD["ML / AI Models"]
-    MOD --> OUT["Risk & Next-Service Scores"]
-    OUT --> API
-    API --> UI["Dashboard & Maintenance UI"]
-
-### Model Pipeline Diagram
-
-
----
-
-## Machine Learning & AI Architecture (Producers, Pipeline & Consumers)
-
-The ML and AI layer in Pro-Coating turns operational records from `procoatingdb` and maintenance workflows into proactive maintenance windows, risk flags, and decision support without blocking core transactional operations.
-
-### 1. Data Producers (Sources & Event Emitters)
-- **Maintenance Orders & Checklists (`maintenance_orders`, checklist items `OK / Not OK`)**: Produce service history, completion timestamps, meter readings (`meter_reading` / `next_due_meter`), technical findings, and recurring failure signals.
-- **Equipment, Rentals & Work Orders (`equipment`, `rentals`, `work_orders`)**: Emit asset state changes, rental cycles, service origins (`internal_procoating`, `work_order`, `rental`, `client_shop`), and operational utilization context.
-- **Spare Parts & Purchase Orders**: Generate part consumption patterns, stock depletion events, and purchase order lead times.
-
-### 2. ML & AI Processing Layer
-- **Ingestion & Feature Builder**: Extracts historical intervals between services, `Not OK` checklist ratios, meter deltas, spare part usage, and monthly/seasonal aggregations from PostgreSQL (`procoatingdb`).
-- **Predictive & AI Evaluation**: Scores upcoming maintenance urgency (aligned with `≤ 7d`, `8–15d`, and `16–30d` windows), flags abnormal wear or recurring defects, and estimates next maintenance dates or operational risk.
-- **Feedback Loop**: Captures actual closure outcomes and real service dates after technicians/supervisors complete orders so model thresholds and predictions stay aligned with field reality.
-
-### 3. Consumers (Downstream Systems & Users)
-- **Executive Dashboard (`dashboard.js`)**: Consumes monthly completed vs. scheduled/next-service series and upcoming alert counts (`≤ 7 Days`, `8–15 Days`, `16–30 Days`) for management visibility.
-- **Maintenance Module & Alert Views (`maintenance.js` / `/api/maintenance/alerts`)**: Consumes prioritized due/upcoming items and one-click next-order scheduling cues to prevent overdue equipment stops.
-- **Operations & Supervision Team**: Uses risk signals, checklist anomalies, and spare part trends to plan preventive interventions, purchase orders, and client/rental handoffs.
-
-### Producers, ML/AI & Consumers Flow
-
-```mermaid
-flowchart LR
-    subgraph Producers["Producers"]
-        P1["Maintenance Orders & Checklists (OK/Not OK)"]
-        P2["Equipment, Rentals & Work Orders"]
-        P3["Spare Parts & Purchase Orders"]
-    end
-
-    subgraph Pipeline["ML & AI Engine"]
-        F["Feature Extraction & Aggregations"]
-        M["Predictive Risk, Forecasting & Anomaly Scoring"]
-        FB["Closure & Actual Date Feedback"]
-    end
-
-    subgraph Consumers["Consumers"]
-        C1["Dashboard (Monthly Chart & Alert Counters)"]
-        C2["Maintenance Alerts & Next-Order Scheduling"]
-        C3["Technicians, Supervisors & Management"]
-    end
-
-    P1 --> F
-    P2 --> F
-    P3 --> F
-    F --> M
-    M --> C1
-    M --> C2
-    M --> C3
-    C3 --> FB
-    FB -. "Retrain / Calibrate" .-> M
+- **Alerts & Dashboard**: Post-closure scheduling (<= 7d, 8-15d, 16-30d) plus monthly completed vs. scheduled overview in Dashboard.
 
 ---
 
 ## Machine Learning & AI (Direct Database Architecture — No Broker)
 
-This project does **not** use a message broker (no Kafka/RabbitMQ). The ML/AI layer works directly against **PostgreSQL (`procoatingdb`)** through SQL queries and REST endpoints.
+This project does **not** use a message broker (no Kafka/RabbitMQ). The ML/AI layer reads directly from **PostgreSQL (`procoatingdb`)** through SQL queries and REST endpoints.
 
 ### Data Producers (Modules writing to `procoatingdb`)
 - **Maintenance Module (`maintenance.js` / `maintenance-routes.js`)**: Writes maintenance orders, `OK / Not OK` checklists, meter readings, findings, closure dates, and signatures.
 - **Operations & Inventory**: Writes equipment records, rentals, work orders, service origins (`internal_procoating`, `work_order`, `rental`, `client_shop`), and spare part movements.
 
 ### Processing & Storage (`procoatingdb` as Central Store)
-- **PostgreSQL (`procoatingdb`)**: Acts as the single source of truth for both transactional operations and ML/AI feature extraction.
-- **ML / AI Logic**: Queries historical orders, checklist failure rates, intervals, and meter deltas directly from `procoatingdb` to score risk and estimate upcoming maintenance windows (`≤ 7d`, `8–15d`, `16–30d`).
+- **PostgreSQL (`procoatingdb`)**: Acts as the single source of truth for transactional operations and ML/AI feature extraction.
+- **ML / AI Logic**: Queries historical orders, checklist failure rates, intervals, and meter deltas directly from `procoatingdb` to score risk and estimate upcoming maintenance windows (<= 7d, 8-15d, 16-30d).
 
 ### Data Consumers (Modules reading insights & predictions)
 - **Dashboard (`dashboard.js`)**: Reads monthly completed vs. scheduled counts and upcoming alert buckets.
@@ -260,3 +186,4 @@ flowchart LR
     M --> C2
     M --> C3
     C3 -. "Closure & Actual Dates" .-> DB
+```
