@@ -3,3 +3,9 @@ node_modules/
 *.bak*
 *.log
 backups/
+backend/cookies.txt
+backend/uploads/
+backend/server.js.backup*
+backend/server.js.before_fix
+backend/server.js.error
+backend/server.js.old
