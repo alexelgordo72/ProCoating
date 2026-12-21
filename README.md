@@ -130,31 +130,25 @@ sudo -u postgres psql -d procoatingdb -f ProCoating_FULL_Backup_*/1_database/pro
 
 ## Maintenance Management Module
 
-Added to manage preventive, corrective, and predictive maintenance across Pro-Coating operations:
-
-- **Catalogs & Checklist Templates**:
-  - Configurable maintenance types (`Preventivo`, `Correctivo`, `Emergencia`, and custom types).
-  - Equipment categories with trigger criteria (`hours`, `mileage`, `calendar`, `condition`) and dynamic filtering by category in checklist template tasks.
-- **Service Origins & Work Contexts**:
-  - Support for **Internal Fleet** (`internal_procoating`), **Work Order** (`work_order`), **Rental** (`rental`), and **Client Shop** (`client_shop`, customer drop-off at the office/shop).
-- **Order Execution & Checklists**:
-  - Order creation with automatic checklist task assignment, meter readings (`meter_reading` / `next_due_meter`), technician assignment, closing supervisor, and notes.
-  - Per-task **OK / Not OK** radio buttons for fast confirmation or recording measurements and findings when not OK.
-  - Order deletion allowed while status is not `closed` (automatically reversing deducted spare parts stock and logging inventory reversal movements).
-- **Spare Parts, Purchase Orders, Photos & Signatures**:
-  - Spare parts assignment/deduction with automatic or forced purchase order creation and PO receipt handling.
-  - Photo attachments per order.
-  - Digital signature capture for **Technician**, **Closing Supervisor (Jefe Procoating)**, and **Client** (for work orders or equipment received at the office), included in **Excel** and **PDF** exports.
-- **Post-Closure Alerts & Dashboard Overview**:
-  - Next scheduled maintenance tracking upon order closure with alert intervals at **≤ 7 days**, **8–15 days**, and **16–30 days**, plus one-click scheduling of the next order.
-  - **Dashboard** section displaying completed maintenance in the current month, upcoming maintenance windows, and monthly completed vs. scheduled/next activity.
+- **Catalogs & Templates**: Maintenance types and equipment categories (`hours`, `mileage`, `calendar`, `condition`) with filtered checklist tasks.
+- **Service Origins**: `internal_procoating`, `work_order`, `rental`, and `client_shop`.
+- **Execution**: OK / Not OK radio buttons, meter readings, technician/supervisor/client signatures, photos, and deletion for non-`closed` orders with stock reversal.
+- **Alerts & Dashboard**: Post-closure scheduling (≤ 7d, 8–15d, 16–30d) plus monthly completed vs. scheduled overview in Dashboard.
 
 ---
 
 ## Machine Learning & AI Integration
 
-Integrated analytics and intelligent capabilities supporting Pro-Coating operations:
+### System Architecture Diagram
 
-- **Predictive Analytics & Maintenance Insights**: Historical maintenance, rental, and equipment usage data leveraged to anticipate service needs and optimize scheduling.
-- **Automated Anomaly & Risk Detection**: Identification of recurring issues from checklist results (`OK / Not OK`), measurements, and service notes.
-- **Data Pipeline & Model Integration**: Structured data flow from PostgreSQL (`procoatingdb`) into ML/AI processing workflows to deliver actionable operational indicators on the dashboard.
+```mermaid
+flowchart LR
+    M["Maintenance & Checklists"] --> API["REST API (Node.js)"]
+    E["Equipment & Rentals"] --> API
+    S["Spare Parts & POs"] --> API
+    API <--> DB[("PostgreSQL: procoatingdb")]
+    DB --> ETL["Feature Extraction"]
+    ETL --> MOD["ML / AI Models"]
+    MOD --> OUT["Risk & Next-Service Scores"]
+    OUT --> API
+    API --> UI["Dashboard & Maintenance UI"]
