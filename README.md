@@ -208,3 +208,55 @@ flowchart LR
     M --> C3
     C3 --> FB
     FB -. "Retrain / Calibrate" .-> M
+
+---
+
+## Machine Learning & AI (Direct Database Architecture — No Broker)
+
+This project does **not** use a message broker (no Kafka/RabbitMQ). The ML/AI layer works directly against **PostgreSQL (`procoatingdb`)** through SQL queries and REST endpoints.
+
+### Data Producers (Modules writing to `procoatingdb`)
+- **Maintenance Module (`maintenance.js` / `maintenance-routes.js`)**: Writes maintenance orders, `OK / Not OK` checklists, meter readings, findings, closure dates, and signatures.
+- **Operations & Inventory**: Writes equipment records, rentals, work orders, service origins (`internal_procoating`, `work_order`, `rental`, `client_shop`), and spare part movements.
+
+### Processing & Storage (`procoatingdb` as Central Store)
+- **PostgreSQL (`procoatingdb`)**: Acts as the single source of truth for both transactional operations and ML/AI feature extraction.
+- **ML / AI Logic**: Queries historical orders, checklist failure rates, intervals, and meter deltas directly from `procoatingdb` to score risk and estimate upcoming maintenance windows (`≤ 7d`, `8–15d`, `16–30d`).
+
+### Data Consumers (Modules reading insights & predictions)
+- **Dashboard (`dashboard.js`)**: Reads monthly completed vs. scheduled counts and upcoming alert buckets.
+- **Maintenance Alerts (`/api/maintenance/alerts`)**: Reads prioritized due/upcoming items for scheduling the next order.
+- **Technicians & Supervisors**: Consume the alerts and risk indicators to plan preventive work and update closures (closing the feedback loop directly in `procoatingdb`).
+
+### Direct DB Flow (No Broker)
+
+```mermaid
+flowchart LR
+    subgraph Producers["Producers (Write to DB)"]
+        P1["Maintenance Orders & OK/Not OK"]
+        P2["Equipment, Rentals & Work Orders"]
+        P3["Spare Parts & POs"]
+    end
+
+    DB[("PostgreSQL: procoatingdb")]
+
+    subgraph ML["ML & AI Layer (SQL / API)"]
+        E["Direct Query & Feature Extraction"]
+        M["Risk & Next-Service Scoring"]
+    end
+
+    subgraph Consumers["Consumers (Read from API/DB)"]
+        C1["Dashboard Charts & Counters"]
+        C2["Maintenance Alerts (7/15/30d)"]
+        C3["Operations Team"]
+    end
+
+    P1 --> DB
+    P2 --> DB
+    P3 --> DB
+    DB --> E
+    E --> M
+    M --> C1
+    M --> C2
+    M --> C3
+    C3 -. "Closure & Actual Dates" .-> DB
