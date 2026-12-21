@@ -1,0 +1,76 @@
+const express = require('express');
+const { Pool } = require('pg');
+const cors = require('cors');
+const path = require('path');
+const fs = require('fs');
+
+const app = express();
+const PORT = 5000;
+
+app.use(cors());
+app.use(express.json());
+app.use('/uploads', express.static('uploads'));
+
+if (!fs.existsSync('uploads')) fs.mkdirSync('uploads');
+
+const pool = new Pool({
+    host: 'localhost',
+    port: 5432,
+    user: 'procoatuser',
+    password: 'Gonda0216*',
+    database: 'procoatingdb',
+});
+
+// Health check
+app.get('/api/health', (req, res) => {
+    res.json({ status: 'OK', message: 'ProCoating API running' });
+});
+
+// Get all customers
+app.get('/api/customers', async (req, res) => {
+    try {
+        const result = await pool.query('SELECT * FROM customers ORDER BY id');
+        res.json(result.rows);
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// Add customer
+app.post('/api/customers', async (req, res) => {
+    const { name, phone, email, address } = req.body;
+    try {
+        const result = await pool.query(
+            'INSERT INTO customers (name, phone, email, address) VALUES ($1, $2, $3, $4) RETURNING *',
+            [name, phone, email, address]
+        );
+        res.json(result.rows[0]);
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// Delete customer
+app.delete('/api/customers/:id', async (req, res) => {
+    const { id } = req.params;
+    try {
+        await pool.query('DELETE FROM customers WHERE id = $1', [id]);
+        res.json({ success: true });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// Get all equipment
+app.get('/api/equipment', async (req, res) => {
+    try {
+        const result = await pool.query('SELECT * FROM equipment ORDER BY id');
+        res.json(result.rows);
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+app.listen(PORT, '0.0.0.0', () => {
+    console.log(`Server running on http://0.0.0.0:${PORT}`);
+});
