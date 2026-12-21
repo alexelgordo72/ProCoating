@@ -148,3 +148,13 @@ Added to manage preventive, corrective, and predictive maintenance across Pro-Co
 - **Post-Closure Alerts & Dashboard Overview**:
   - Next scheduled maintenance tracking upon order closure with alert intervals at **≤ 7 days**, **8–15 days**, and **16–30 days**, plus one-click scheduling of the next order.
   - **Dashboard** section displaying completed maintenance in the current month, upcoming maintenance windows, and monthly completed vs. scheduled/next activity.
+
+---
+
+## Machine Learning & AI Integration
+
+Integrated analytics and intelligent capabilities supporting Pro-Coating operations:
+
+- **Predictive Analytics & Maintenance Insights**: Historical maintenance, rental, and equipment usage data leveraged to anticipate service needs and optimize scheduling.
+- **Automated Anomaly & Risk Detection**: Identification of recurring issues from checklist results (`OK / Not OK`), measurements, and service notes.
+- **Data Pipeline & Model Integration**: Structured data flow from PostgreSQL (`procoatingdb`) into ML/AI processing workflows to deliver actionable operational indicators on the dashboard.
