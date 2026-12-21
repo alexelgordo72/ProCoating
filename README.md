@@ -152,3 +152,59 @@ flowchart LR
     MOD --> OUT["Risk & Next-Service Scores"]
     OUT --> API
     API --> UI["Dashboard & Maintenance UI"]
+
+### Model Pipeline Diagram
+
+
+---
+
+## Machine Learning & AI Architecture (Producers, Pipeline & Consumers)
+
+The ML and AI layer in Pro-Coating turns operational records from `procoatingdb` and maintenance workflows into proactive maintenance windows, risk flags, and decision support without blocking core transactional operations.
+
+### 1. Data Producers (Sources & Event Emitters)
+- **Maintenance Orders & Checklists (`maintenance_orders`, checklist items `OK / Not OK`)**: Produce service history, completion timestamps, meter readings (`meter_reading` / `next_due_meter`), technical findings, and recurring failure signals.
+- **Equipment, Rentals & Work Orders (`equipment`, `rentals`, `work_orders`)**: Emit asset state changes, rental cycles, service origins (`internal_procoating`, `work_order`, `rental`, `client_shop`), and operational utilization context.
+- **Spare Parts & Purchase Orders**: Generate part consumption patterns, stock depletion events, and purchase order lead times.
+
+### 2. ML & AI Processing Layer
+- **Ingestion & Feature Builder**: Extracts historical intervals between services, `Not OK` checklist ratios, meter deltas, spare part usage, and monthly/seasonal aggregations from PostgreSQL (`procoatingdb`).
+- **Predictive & AI Evaluation**: Scores upcoming maintenance urgency (aligned with `≤ 7d`, `8–15d`, and `16–30d` windows), flags abnormal wear or recurring defects, and estimates next maintenance dates or operational risk.
+- **Feedback Loop**: Captures actual closure outcomes and real service dates after technicians/supervisors complete orders so model thresholds and predictions stay aligned with field reality.
+
+### 3. Consumers (Downstream Systems & Users)
+- **Executive Dashboard (`dashboard.js`)**: Consumes monthly completed vs. scheduled/next-service series and upcoming alert counts (`≤ 7 Days`, `8–15 Days`, `16–30 Days`) for management visibility.
+- **Maintenance Module & Alert Views (`maintenance.js` / `/api/maintenance/alerts`)**: Consumes prioritized due/upcoming items and one-click next-order scheduling cues to prevent overdue equipment stops.
+- **Operations & Supervision Team**: Uses risk signals, checklist anomalies, and spare part trends to plan preventive interventions, purchase orders, and client/rental handoffs.
+
+### Producers, ML/AI & Consumers Flow
+
+```mermaid
+flowchart LR
+    subgraph Producers["Producers"]
+        P1["Maintenance Orders & Checklists (OK/Not OK)"]
+        P2["Equipment, Rentals & Work Orders"]
+        P3["Spare Parts & Purchase Orders"]
+    end
+
+    subgraph Pipeline["ML & AI Engine"]
+        F["Feature Extraction & Aggregations"]
+        M["Predictive Risk, Forecasting & Anomaly Scoring"]
+        FB["Closure & Actual Date Feedback"]
+    end
+
+    subgraph Consumers["Consumers"]
+        C1["Dashboard (Monthly Chart & Alert Counters)"]
+        C2["Maintenance Alerts & Next-Order Scheduling"]
+        C3["Technicians, Supervisors & Management"]
+    end
+
+    P1 --> F
+    P2 --> F
+    P3 --> F
+    F --> M
+    M --> C1
+    M --> C2
+    M --> C3
+    C3 --> FB
+    FB -. "Retrain / Calibrate" .-> M
