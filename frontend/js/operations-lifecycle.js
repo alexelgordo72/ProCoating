@@ -1,3 +1,30 @@
+function pctFormatEqUnitPrefix(e) {
+  const u = e && e.unit_number != null ? String(e.unit_number).trim() : "";
+  return u ? `Unit #${u} - ` : "";
+}
+
+window.pctToggleScopeOption = function(textareaId, optText, checked) {
+  const ta = document.getElementById(textareaId);
+  if (!ta) return;
+  const lines = (ta.value || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  const idx = lines.findIndex(l => l.toLowerCase() === optText.toLowerCase());
+  if (checked && idx === -1) lines.push(optText);
+  else if (!checked && idx !== -1) lines.splice(idx, 1);
+  ta.value = lines.join('\n');
+  ta.dispatchEvent(new Event('input', { bubbles: true }));
+  ta.dispatchEvent(new Event('change', { bubbles: true }));
+};
+window.pctSyncScopeCheckboxes = function(textareaId, boxId) {
+  const ta = document.getElementById(textareaId);
+  const box = document.getElementById(boxId);
+  if (!ta || !box) return;
+  const lines = (ta.value || '').split(/\r?\n/).map(l => l.trim().toLowerCase());
+  box.querySelectorAll('input[type="checkbox"][data-scope-opt]').forEach(chk => {
+    const v = (chk.getAttribute('data-scope-opt') || '').toLowerCase();
+    chk.checked = lines.includes(v);
+  });
+};
+
 (function () {
   let lookups = { customers: [], contacts: [], equipment: [], spare_parts: [], employees: [], vehicles: [], quotations: [], quotation_items: [] };
 
@@ -24,7 +51,7 @@
     return { id: c.id, name: c.name || c.company_name || `Customer #${c.id}`, address: c.address || c.billing_address || c.shipping_address || '' };
   }
   function normEquipment(e) {
-    return { id: e.id, name: e.name || e.equipment_name || e.category || `Unit #${e.id}`, model: e.model || '', serial_number: e.serial_number || e.serial || 'N/A', status: e.status || 'Available' };
+    return { id: e.id, unit_number: e.unit_number ?? e.unitNumber ?? "", name: e.name || e.equipment_name || e.category || `Unit #${e.id}`, model: e.model || '', serial_number: e.serial_number || e.serial || 'N/A', status: e.status || 'Available' };
   }
   function normEmployee(emp) {
     return { id: emp.id, full_name: emp.full_name || emp.name || emp.username || `Staff #${emp.id}`, department: emp.department || emp.role || '' };
@@ -40,7 +67,7 @@
     };
   }
   function normVehicle(v) {
-    return { id: v.id, plate_number: v.plate_number || v.plate || v.license_plate || `Unit #${v.id}`, make: v.make || v.brand || '', model: v.model || '' };
+    return { id: v.id, internal_id: v.internal_id ?? v.internalId ?? '', plate_number: v.plate_number || v.plate || v.license_plate || `Unit #${v.id}`, make: v.make || v.brand || '', model: v.model || '' };
   }
 
   async function loadLookups() {
@@ -208,7 +235,7 @@
   async function renderQuotationsView() {
     const root = document.getElementById('pctQuotationsView');
     const custOpts = lookups.customers.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
-    const eqOpts = lookups.equipment.map(e => `<option value="eq:${e.id}" data-eqid="${e.id}" data-desc="${e.name} ${e.model} (S/N: ${e.serial_number})">[Equipment] ${e.name} - ${e.serial_number} (${e.status})</option>`).join('');
+    const eqOpts = lookups.equipment.map(e => `<option value="eq:${e.id}" data-eqid="${e.id}" data-desc="${e.name} ${e.model} (S/N: ${e.serial_number})">[Equipment] ${pctFormatEqUnitPrefix(e)}${e.name} - ${e.serial_number} (${e.status})</option>`).join('');
     const partOpts = lookups.spare_parts.map(p => `<option value="sp:${p.id}" data-spid="${p.id}" data-price="${p.unit_cost}" data-desc="${p.description}">[Warehouse] ${p.description} (Stock: ${p.quantity})</option>`).join('');
 
     root.innerHTML = `
@@ -235,8 +262,13 @@
               </select>
             </div>
             <div><label>Valid Until</label><input type="date" id="qtValidUntil" class="pct-ops-input" /></div>
-            <div><label>Tax Rate (%)</label><input type="number" step="0.01" id="qtTaxRate" value="0" class="pct-ops-input" /></div>
-            <div><label>Payment Terms</label><input type="text" id="qtTerms" value="Net 30 Days" class="pct-ops-input" /></div>
+          </div>
+
+          <div id="pctAccountingQuoteRow" style="margin-top:12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px;align-items:end;">
+            <div>
+              <label for="pctApprovedAccountingQuote" style="display:block;font-weight:600;margin-bottom:4px;color:#003B6F;">Accounting Quote #</label>
+              <input type="text" id="pctApprovedAccountingQuote" name="approved_accounting_quote" value="0" class="pct-ops-input" style="display:block;visibility:visible;opacity:1;" />
+            </div>
           </div>
 
           <div style="margin-top:14px;">
@@ -249,7 +281,8 @@
 
           <div style="margin-top:12px;">
             <label>Scope of Work / Technical Notes</label>
-            <textarea id="qtNotes" rows="2" class="pct-ops-input" placeholder="Include delivery terms, rigging requirements, electrical hookup notes, or coating warranty..."></textarea>
+            <div id="pctQtScopeOpts" style="display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 8px 0;"><label style="display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border:1px solid #cbd5e1;border-radius:6px;background:#f8fafc;font-size:12.5px;font-weight:600;color:#0f172a;cursor:pointer;user-select:none;"><input type="checkbox" data-scope-opt="Includes installation" onchange="window.pctToggleScopeOption('qtNotes', 'Includes installation', this.checked)" style="margin:0;cursor:pointer;" /><span>Includes installation</span></label><label style="display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border:1px solid #cbd5e1;border-radius:6px;background:#f8fafc;font-size:12.5px;font-weight:600;color:#0f172a;cursor:pointer;user-select:none;"><input type="checkbox" data-scope-opt="Includes transportation" onchange="window.pctToggleScopeOption('qtNotes', 'Includes transportation', this.checked)" style="margin:0;cursor:pointer;" /><span>Includes transportation</span></label><label style="display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border:1px solid #cbd5e1;border-radius:6px;background:#f8fafc;font-size:12.5px;font-weight:600;color:#0f172a;cursor:pointer;user-select:none;"><input type="checkbox" data-scope-opt="Includes water pump" onchange="window.pctToggleScopeOption('qtNotes', 'Includes water pump', this.checked)" style="margin:0;cursor:pointer;" /><span>Includes water pump</span></label><label style="display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border:1px solid #cbd5e1;border-radius:6px;background:#f8fafc;font-size:12.5px;font-weight:600;color:#0f172a;cursor:pointer;user-select:none;"><input type="checkbox" data-scope-opt="Includes transformer" onchange="window.pctToggleScopeOption('qtNotes', 'Includes transformer', this.checked)" style="margin:0;cursor:pointer;" /><span>Includes transformer</span></label></div>
+            <textarea id="qtNotes" rows="2" class="pct-ops-input" oninput="window.pctSyncScopeCheckboxes('qtNotes', 'pctQtScopeOpts')" placeholder="Include delivery terms, rigging requirements, electrical hookup notes, or coating warranty..."></textarea>
           </div>
           <div style="margin-top:14px;text-align:right;">
             <button type="submit" class="pct-ops-btn pct-ops-btn-green">Save Quotation</button>
@@ -277,9 +310,24 @@
         list.map(x => `<option value="${x.id}">${x.full_name} (${x.email || x.phone || 'Contact'})</option>`).join('');
     };
 
+    const eqClassMap = new Map();
+    (lookups.equipment || []).forEach(e => {
+      const cls = (e.equipment_class || e.name || 'General Equipment').trim();
+      const cur = eqClassMap.get(cls) || { cls, total: 0, avail: 0, rate: 0 };
+      cur.total += 1;
+      if (String(e.status || '').toLowerCase() === 'available') cur.avail += 1;
+      const r = Number(e.daily_rate || e.monthly_rate || 0);
+      if (r > 0 && cur.rate === 0) cur.rate = r;
+      eqClassMap.set(cls, cur);
+    });
+    const eqClassOpts = Array.from(eqClassMap.values())
+      .sort((a, b) => a.cls.localeCompare(b.cls))
+      .map(g => `<option value="${g.cls}" data-cls="${g.cls}" data-rate="${g.rate}">${g.cls} (${g.avail} avail / ${g.total} total)</option>`)
+      .join('');
+
     function addQuoteLine() {
       const wrap = document.createElement('div');
-      wrap.style.cssText = 'display:grid;grid-template-columns:150px 190px minmax(160px,1fr) 75px 95px 34px;gap:8px;margin-bottom:8px;align-items:center;';
+      wrap.style.cssText = 'display:grid;grid-template-columns:150px 220px minmax(160px,1fr) 75px 95px 34px;gap:8px;margin-bottom:8px;align-items:center;';
       wrap.innerHTML = `
         <select class="pct-ops-input qt-type">
           <option value="Equipment Rental">Equipment Rental</option>
@@ -289,19 +337,25 @@
           <option value="Installation / Labor">Installation / Labor</option>
         </select>
         <select class="pct-ops-input qt-catalog">
-          <option value="">-- Pick Equipment / Warehouse --</option>
-          <optgroup label="HVAC & Power Fleet">${eqOpts}</optgroup>
+          <option value="">-- General Equipment Class / Parts --</option>
+          <optgroup label="General Equipment Classification">${eqClassOpts}</optgroup>
           <optgroup label="Warehouse Supplies & Parts">${partOpts}</optgroup>
         </select>
-        <input type="text" class="pct-ops-input qt-desc" placeholder="Item description (e.g., 100T Air-Cooled Chiller Monthly Rental)" required />
+        <input type="text" class="pct-ops-input qt-desc" placeholder="Item description (e.g., Chiller 270T Rental - S/N assigned at Dispatch)" required />
         <input type="number" step="0.01" class="pct-ops-input qt-qty" value="1" min="0.01" />
         <input type="number" step="0.01" class="pct-ops-input qt-price" value="0" min="0" />
         <button type="button" onclick="this.parentElement.remove()" style="background:#FEE2E2;color:#DC2626;border:none;border-radius:6px;height:38px;cursor:pointer;font-weight:700;">&times;</button>
       `;
       wrap.querySelector('.qt-catalog').onchange = (ev) => {
         const opt = ev.target.selectedOptions[0];
-        if (opt && opt.dataset.desc) wrap.querySelector('.qt-desc').value = opt.dataset.desc;
-        if (opt && opt.dataset.price && Number(opt.dataset.price) > 0) wrap.querySelector('.qt-price').value = opt.dataset.price;
+        if (!opt) return;
+        if (opt.dataset.cls) {
+          wrap.querySelector('.qt-desc').value = `${opt.dataset.cls} Rental (Unit/SN assigned at Dispatch)`;
+        } else if (opt.dataset.desc) {
+          wrap.querySelector('.qt-desc').value = opt.dataset.desc;
+        }
+        if (opt.dataset.rate && Number(opt.dataset.rate) > 0) wrap.querySelector('.qt-price').value = opt.dataset.rate;
+        if (opt.dataset.price && Number(opt.dataset.price) > 0) wrap.querySelector('.qt-price').value = opt.dataset.price;
       };
       document.getElementById('qtLinesContainer').appendChild(wrap);
     }
@@ -328,8 +382,6 @@
           contact_id: document.getElementById('qtContact').value || null,
           service_type: document.getElementById('qtServiceType').value,
           valid_until: document.getElementById('qtValidUntil').value || null,
-          tax_rate: document.getElementById('qtTaxRate').value,
-          payment_terms: document.getElementById('qtTerms').value,
           notes: document.getElementById('qtNotes').value,
           items
         })
@@ -390,9 +442,14 @@
     const quoteOpts = lookups.quotations.map(q =>
       `<option value="${q.id}">${q.quote_number} — ${q.customer_name || 'Customer'} ($${Number(q.total_amount).toFixed(2)}) [${q.status}]</option>`
     ).join('');
-    const eqOpts = lookups.equipment.map(e => `<option value="${e.id}">${e.name} | S/N: ${e.serial_number} (${e.status})</option>`).join('');
+    const eqOpts = lookups.equipment.map(e => `<option value="${e.id}">${pctFormatEqUnitPrefix(e)}${e.name} | S/N: ${e.serial_number} (${e.status})</option>`).join('');
     const empOpts = lookups.employees.map(emp => `<option value="${emp.id}">${emp.full_name} (${emp.department})</option>`).join('');
-    const vehOpts = lookups.vehicles.map(v => `<option value="${v.id}">${v.plate_number} - ${v.make} ${v.model}</option>`).join('');
+    const vehOpts = lookups.vehicles.map(v => {
+      const internalId = String(v.internal_id || v.internalId || "").trim();
+      const desc = [[v.make || v.vehicle_type || "", v.model || ""].filter(Boolean).join(" ").trim(), v.plate_number || v.plate || ""].filter(Boolean).join(" - ");
+      const label = internalId ? `${internalId} - ${desc}` : desc;
+      return `<option value="${v.id}">${label}</option>`;
+    }).join('');
     const whOpts = lookups.spare_parts.map(p => `<option value="${p.id}" data-desc="${p.description}" data-cat="${p.category}">${p.description} (Stock: ${p.quantity})</option>`).join('');
 
     root.innerHTML = `
@@ -426,7 +483,6 @@
             <div class="pct-form-section-title"><span>2. Equipment, Field Crew & Logistics Schedule</span></div>
             <div class="pct-grid-4">
               <div class="pct-field"><label>Equipment Unit to Dispatch</label><select id="ioEquipment" class="pct-ops-input"><option value="">-- Select Equipment --</option>${eqOpts}</select></div>
-              <div class="pct-field"><label>Monthly Rental Rate ($)</label><input type="number" step="0.01" id="ioRate" class="pct-ops-input" value="0" /></div>
               <div class="pct-field"><label>Scheduled Delivery Date</label><input type="date" id="ioDelivDate" class="pct-ops-input" value="${new Date().toISOString().slice(0,10)}" /></div>
               <div class="pct-field"><label>Fleet Vehicle / Truck</label><select id="ioVehicle" class="pct-ops-input"><option value="">-- Select Truck/Trailer --</option>${vehOpts}</select></div>
               <div class="pct-field"><label>Delivery Driver / Transporter</label><select id="ioDriver" class="pct-ops-input"><option value="">-- Assign Driver --</option>${empOpts}</select></div>
@@ -439,7 +495,7 @@
               <span>3. Staged Accessories, Hoses, Ducts, Cables & Supplies</span>
               <button type="button" class="pct-ops-btn pct-ops-btn-outline" style="padding:5px 11px;font-size:0.8rem;text-transform:none;" id="btnAddDispatchItem">+ Add Supply / Accessory</button>
             </div>
-            <div class="pct-items-header"><span>Warehouse Catalog</span><span>Category</span><span>Item Description</span><span>Qty</span><span>Unit</span><span></span></div>
+            <div class="pct-items-header"><span>Category</span><span>Warehouse Catalog / Part</span><span>Item Description</span><span>Qty</span><span>Unit</span><span></span></div>
             <div id="ioItemsContainer"></div>
           </div>
           <div style="margin-top:16px;display:flex;justify-content:flex-end;gap:10px;">
@@ -451,7 +507,7 @@
 
       <div class="pct-ops-card" style="overflow-x:auto;">
         <table class="pct-ops-table">
-          <thead><tr><th>Order # & Quote Trace</th><th>Customer</th><th>Equipment (S/N)</th><th>Assigned Staff</th><th>Monthly Rate</th><th>Internal Costs</th><th>Status</th><th>Manage</th></tr></thead>
+          <thead><tr><th>Order # & Quote Trace</th><th>Customer</th><th>Equipment (S/N)</th><th>Assigned Staff</th><th>Internal Costs</th><th>Status</th><th>Manage</th></tr></thead>
           <tbody id="ioTableBody"><tr><td colspan="8">Loading orders...</td></tr></tbody>
         </table>
       </div>
@@ -466,24 +522,65 @@
       c.style.display = c.style.display === 'none' ? 'block' : 'none';
     };
 
-    function addDispatchItem(desc = '', qty = 1, unit = 'Unit', cat = 'Hoses & Sleeves') {
+    const spareCategories = Array.from(new Set([
+      ...(lookups.spare_parts || []).map(p => (p.category || '').trim()).filter(Boolean),
+      'Hoses & Sleeves',
+      'Ducts',
+      'Electrical Cables & Power',
+      'Accessories & Supplies'
+    ]));
+
+    function buildFilteredWhOptions(selectedCat) {
+      const normCat = (selectedCat || '').trim().toLowerCase();
+      const list = (lookups.spare_parts || []).filter(p => {
+        if (!normCat) return true;
+        return String(p.category || '').trim().toLowerCase() === normCat;
+      });
+      const sourceList = list.length ? list : (lookups.spare_parts || []);
+      return ['<option value="">-- Pick Item / Part --</option>'].concat(
+        sourceList.map(p =>
+          `<option value="${p.id}" data-desc="${String(p.description || '').replace(/"/g, '&quot;')}" data-cat="${String(p.category || '').replace(/"/g, '&quot;')}">${p.description} (Stock: ${p.quantity})</option>`
+        )
+      ).join('');
+    }
+
+    function addDispatchItem(desc = '', qty = 1, unit = 'Unit', cat = '') {
+      const initialCat = cat || (spareCategories[0] || '');
+      const catOptionsHtml = ['<option value="">-- Select Category --</option>'].concat(
+        spareCategories.map(c => `<option value="${String(c).replace(/"/g, '&quot;')}" ${String(c).toLowerCase() === String(initialCat).toLowerCase() ? 'selected' : ''}>${c}</option>`)
+      ).join('');
+
       const row = document.createElement('div');
-      row.style.cssText = 'display:grid;grid-template-columns:220px 165px minmax(180px,1fr) 80px 90px 36px;gap:10px;margin-bottom:8px;align-items:center;';
+      row.style.cssText = 'display:grid;grid-template-columns:185px 225px minmax(180px,1fr) 80px 90px 36px;gap:10px;margin-bottom:8px;align-items:center;';
       row.innerHTML = `
-        <select class="pct-ops-input io-wh-pick"><option value="">-- Pick Warehouse Item --</option>${whOpts}</select>
-        <input type="text" class="pct-ops-input io-cat" value="${cat}" placeholder="Category" />
-        <input type="text" class="pct-ops-input io-desc" value="${desc}" placeholder="e.g., Mangas 6 x 25' or 4/0 Cables" required />
+        <select class="pct-ops-input io-cat-sel">${catOptionsHtml}</select>
+        <select class="pct-ops-input io-wh-pick">${buildFilteredWhOptions(initialCat)}</select>
+        <input type="text" class="pct-ops-input io-desc" value="${String(desc || '').replace(/"/g, '&quot;')}" placeholder="Item / Part description" required />
         <input type="number" step="0.01" class="pct-ops-input io-qty" value="${qty}" />
         <input type="text" class="pct-ops-input io-unit" value="${unit}" />
         <button type="button" onclick="this.parentElement.remove()" style="background:#FEE2E2;color:#DC2626;border:none;border-radius:6px;height:34px;cursor:pointer;font-weight:700;">&times;</button>
       `;
-      row.querySelector('.io-wh-pick').onchange = (ev) => {
+
+      const catSel = row.querySelector('.io-cat-sel');
+      const whSel = row.querySelector('.io-wh-pick');
+
+      catSel.onchange = (ev) => {
+        const chosenCat = ev.target.value || '';
+        whSel.innerHTML = buildFilteredWhOptions(chosenCat);
+        whSel.value = '';
+      };
+
+      whSel.onchange = (ev) => {
         const opt = ev.target.selectedOptions[0];
         if (opt && opt.dataset.desc) {
           row.querySelector('.io-desc').value = opt.dataset.desc;
-          row.querySelector('.io-cat').value = opt.dataset.cat || 'Warehouse Supply';
+          if (opt.dataset.cat) {
+            const matchOpt = Array.from(catSel.options).find(o => o.value.toLowerCase() === opt.dataset.cat.toLowerCase());
+            if (matchOpt) catSel.value = matchOpt.value;
+          }
         }
       };
+
       document.getElementById('ioItemsContainer').appendChild(row);
     }
     document.getElementById('btnAddDispatchItem').onclick = () => addDispatchItem();
@@ -493,7 +590,7 @@
       document.getElementById('ioQuoteSelect').value = qObj.id;
       document.getElementById('ioCustomer').value = qObj.customer_id;
       document.getElementById('ioCustomerName').value = qObj.customer_name || '';
-      document.getElementById('ioRate').value = Number(qObj.total_amount) || 0;
+      const _ioRateEl = document.getElementById('ioRate'); if (_ioRateEl) _ioRateEl.value = Number(qObj.total_amount) || 0;
       document.getElementById('ioAddress').value = qObj.customer_address || '';
       document.getElementById('ioTraceBadge').textContent = `Traceability: ${qObj.quote_number} → ${qObj.customer_name}`;
 
@@ -525,40 +622,53 @@
     } else {
       addDispatchItem();
     }
+    if (typeof window._pctMountDispatchStaff === 'function') {
+      await window._pctMountDispatchStaff();
+    }
 
     document.getElementById('pctOrderForm').onsubmit = async (e) => {
       e.preventDefault();
-      const qid = document.getElementById('ioQuoteSelect').value;
-      if (!qid) { alert('Please select a linked Quotation first.'); return; }
+      try {
+        const qid = document.getElementById('ioQuoteSelect').value;
+        if (!qid) { alert('Please select a linked Quotation first.'); return; }
 
-      const items = Array.from(document.querySelectorAll('#ioItemsContainer > div')).map(r => ({
-        category: r.querySelector('.io-cat').value.trim() || 'Supply',
-        description: r.querySelector('.io-desc').value.trim(),
-        quantity: r.querySelector('.io-qty').value,
-        unit: r.querySelector('.io-unit').value
-      }));
-      const res = await fetch('/api/internal-orders', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
-        body: JSON.stringify({
-          quotation_id: qid,
-          customer_id: document.getElementById('ioCustomer').value,
-          contact_id: document.getElementById('ioContact').value || null,
-          equipment_id: document.getElementById('ioEquipment').value || null,
-          vehicle_id: document.getElementById('ioVehicle').value || null,
-          delivered_by_id: document.getElementById('ioDriver').value || null,
-          installed_by_id: document.getElementById('ioInstaller').value || null,
-          scheduled_delivery: document.getElementById('ioDelivDate').value || null,
-          monthly_rate: document.getElementById('ioRate').value,
-          site_address: document.getElementById('ioAddress').value,
-          items
-        })
-      });
-      if (!res.ok) { const err = await res.json().catch(() => ({})); alert(err.error || 'Error creating order'); return; }
-      const created = await res.json();
-      document.getElementById('newOrderCard').style.display = 'none';
-      await loadLookups();
-      await loadOrdersTable();
-      await window._pctOpenOrderDetail(created.id);
+        const items = Array.from(document.querySelectorAll('#ioItemsContainer > div'))
+          .filter(r => r.querySelector('.io-desc, .io-cat, .io-qty'))
+          .map(r => ({
+            category: (r.querySelector('.io-cat')?.value || 'Supply').trim() || 'Supply',
+            description: (r.querySelector('.io-desc')?.value || '').trim(),
+            quantity: r.querySelector('.io-qty')?.value ?? '1',
+            unit: r.querySelector('.io-unit')?.value || 'Unit'
+          }))
+          .filter(it => it.description !== '');
+
+        const res = await fetch('/api/internal-orders', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+          body: JSON.stringify({
+            quotation_id: qid,
+            customer_id: document.getElementById('ioCustomer')?.value || null,
+            contact_id: document.getElementById('ioContact')?.value || null,
+            equipment_id: document.getElementById('ioEquipment')?.value || null,
+            vehicle_id: document.getElementById('ioVehicle')?.value || null,
+            delivered_by_id: document.getElementById('ioDriver')?.value || null,
+            installed_by_id: document.getElementById('ioInstaller')?.value || null,
+            scheduled_delivery: document.getElementById('ioDelivDate')?.value || null,
+            site_address: document.getElementById('ioAddress')?.value || '',
+            items
+          })
+        });
+        if (!res.ok) { const err = await res.json().catch(() => ({})); alert(err.error || 'Error creating order'); return; }
+        const created = await res.json();
+        document.getElementById('newOrderCard').style.display = 'none';
+        await loadLookups();
+        await loadOrdersTable();
+        if (typeof window._pctOpenOrderDetail === 'function' && created?.id) {
+          await window._pctOpenOrderDetail(created.id);
+        }
+      } catch (err) {
+        console.error('Error creating dispatch order:', err);
+        alert('Error creating dispatch order: ' + (err?.message || err));
+      }
     };
 
     await loadOrdersTable();
@@ -581,13 +691,14 @@
         <td><strong>${o.customer_name || ''}</strong></td>
         <td>${o.equipment_name || 'N/A'}<br><small style="color:#64748b;">S/N: ${o.equipment_serial || 'N/A'}</small></td>
         <td><small>Delivery: ${o.delivered_by_name || '—'}<br>Install: ${o.installed_by_name || '—'}</small></td>
-        <td><strong>$${Number(o.monthly_rate).toFixed(2)}</strong>/mo</td>
         <td><span style="color:#DC2626;font-weight:600;">$${Number(o.total_internal_cost).toFixed(2)}</span></td>
         <td>${badge(o.status)}</td>
         <td style="white-space:nowrap;">
           <div style="display:flex;gap:5px;flex-wrap:wrap;">
             <button class="pct-ops-btn pct-ops-btn-primary" style="padding:4px 8px;font-size:0.78rem;" onclick="window._pctOpenOrderDetail(${o.id}, 'sec-checklist')">Checklist & Photos</button>
-            <button class="pct-ops-btn pct-ops-btn-green" style="padding:4px 8px;font-size:0.78rem;" onclick="window._pctOpenOrderDetail(${o.id}, 'sec-signature')">On-Site Sign-Off</button>
+            <button class="pct-ops-btn pct-ops-btn-outline" style="padding:4px 8px;font-size:0.78rem;" onclick="window._pctOpenOrderDetail(${o.id}, 'sec-checklist')">📷 Photos</button>
+            <button class="pct-ops-btn pct-ops-btn-outline" style="padding:4px 8px;font-size:0.78rem;" onclick="window._pctOpenEditOrderModal(${o.id})">Edit</button>
+            
             <button class="pct-ops-btn pct-ops-btn-outline" style="padding:4px 8px;font-size:0.78rem;" onclick="window._pctOpenOrderDetail(${o.id}, 'sec-expenses')">Maint. & Costs</button>
             ${o.equipment_id ? `<button class="pct-ops-btn pct-ops-btn-outline" style="padding:4px 8px;font-size:0.78rem;" onclick="window._pctShowEquipmentHistory(${o.equipment_id})">Traceability</button>` : ''}
             <a href="/api/internal-orders/${o.id}/pdf" target="_blank" class="pct-ops-btn pct-ops-btn-outline" style="text-decoration:none;padding:4px 8px;font-size:0.78rem;">PDF</a>
@@ -603,10 +714,17 @@
     modal.style.display = 'flex';
     box.innerHTML = '<p>Loading order details...</p>';
 
-    const res = await fetch(`/api/internal-orders/${orderId}`, { credentials: 'include' });
-    const o = await res.json();
-    const partsOpts = lookups.spare_parts.map(p => `<option value="${p.id}" data-cost="${p.unit_cost}" data-desc="${p.description}">${p.part_number} - ${p.description} (Stock: ${p.quantity})</option>`).join('');
-    const empOpts = lookups.employees.map(e => `<option value="${e.id}">${e.full_name}</option>`).join('');
+    try {
+      if (!orderId) throw new Error('Order ID is missing.');
+      const res = await fetch(`/api/internal-orders/${orderId}`, { credentials: 'include' });
+      const o = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(o.error || `HTTP ${res.status} loading order #${orderId}`);
+      o.checklist = Array.isArray(o.checklist) ? o.checklist : [];
+      o.photos = Array.isArray(o.photos) ? o.photos : [];
+      o.expenses = Array.isArray(o.expenses) ? o.expenses : [];
+      o.items = Array.isArray(o.items) ? o.items : [];
+      const partsOpts = (lookups && Array.isArray(lookups.spare_parts) ? lookups.spare_parts : []).map(p => `<option value="${p.id}" data-cost="${p.unit_cost}" data-desc="${p.description}">${p.part_number} - ${p.description} (Stock: ${p.quantity})</option>`).join('');
+      const empOpts = (lookups && Array.isArray(lookups.employees) ? lookups.employees : []).map(e => `<option value="${e.id}">${e.full_name}</option>`).join('');
 
     box.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #9EC63B;padding-bottom:10px;margin-bottom:14px;flex-wrap:wrap;gap:8px;">
@@ -620,21 +738,10 @@
         </div>
       </div>
 
-      <div class="pct-ops-card" style="background:#F8FAFC;">
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
-          <div>
-            <strong style="color:#003B6F;">Equipment & Dispatch Lifecycle Status:</strong>
-            <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;">
-              ${['Staged / Prepared', 'Delivered', 'Rented', 'Returned / Completed'].map(st => `
-                <button type="button" class="pct-ops-btn ${o.status === st ? 'pct-ops-btn-primary' : 'pct-ops-btn-outline'}" style="padding:5px 10px;" onclick="window._pctSetOrderStatus(${o.id}, '${st}')">${st}</button>
-              `).join('')}
-            </div>
-          </div>
-          ${o.equipment_id ? `<button type="button" class="pct-ops-btn pct-ops-btn-outline" onclick="window._pctShowEquipmentHistory(${o.equipment_id})">View Equipment Traceability</button>` : ''}
-        </div>
-      </div>
+      ${typeof window._pctRenderLifecycleStepper === 'function' ? window._pctRenderLifecycleStepper(o) : ''}
 
-      <div class="pct-ops-card">
+      ${typeof window._pctRenderOrderEquipmentVerification === 'function' ? window._pctRenderOrderEquipmentVerification(o) : ''}
+<div class="pct-ops-card">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
           <h4 id="sec-checklist" style="margin:0;color:#003B6F;">1. Pre-Departure & Customer On-Site Verification Checklist</h4>
           <button type="button" class="pct-ops-btn pct-ops-btn-green" style="padding:5px 12px;" id="btnSaveChecklist">Save Checklist</button>
@@ -679,7 +786,7 @@
         </div>
 
         <div class="pct-ops-card" style="margin:0;">
-          <h4 id="sec-signature" style="margin-top:0;color:#003B6F;">3. Customer Handover & Digital Signature</h4>
+          <h4 id="sec-signature" style="margin-top:0;color:#003B6F;">3. Carrier / Transporter Handover & Digital Signature</h4>
           ${o.customer_signature_data ? `
             <div style="background:#F0FDF4;border:1px solid #86EFAC;padding:10px;border-radius:8px;margin-bottom:10px;">
               <strong style="color:#166534;">Signed & Verified by: ${o.customer_signed_name}</strong><br>
@@ -689,11 +796,11 @@
               </div>
             </div>
           ` : ''}
-          <input type="text" id="sigSignerName" class="pct-ops-input" placeholder="Customer Receiver Full Name *" value="${o.customer_signed_name || o.contact_name || ''}" style="margin-bottom:8px;" />
+          <input type="text" id="sigSignerName" class="pct-ops-input" placeholder="Customer / Delivery Receiver Full Name *" value="${o.customer_signed_name || o.contact_name || ''}" style="margin-bottom:8px;" />
           <canvas id="pctSigCanvas" width="380" height="120" style="width:100%;height:120px;border:1.5px dashed #003B6F;border-radius:8px;background:#fff;touch-action:none;cursor:crosshair;"></canvas>
           <div style="display:flex;justify-content:space-between;margin-top:8px;gap:8px;">
             <button type="button" class="pct-ops-btn pct-ops-btn-outline" id="btnClearSig">Clear Pad</button>
-            <button type="button" class="pct-ops-btn pct-ops-btn-green" id="btnSaveSig">Confirm Handover & Mark "Rented"</button>
+            <button type="button" class="pct-ops-btn pct-ops-btn-green" id="btnSaveSig">Completar delivery</button>
           </div>
         </div>
       </div>
@@ -844,9 +951,16 @@
       await window._pctOpenOrderDetail(orderId, 'sec-expenses');
     };
 
-    if (focusSection) {
-      const targetEl = document.getElementById(focusSection);
-      if (targetEl) targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (focusSection) {
+        const targetEl = document.getElementById(focusSection);
+        if (targetEl) targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    } catch (err) {
+      console.error('Error loading order detail:', err);
+      box.innerHTML = `<div style="padding:16px;color:#B91C1C;background:#FEF2F2;border:1px solid #FECACA;border-radius:8px;display:flex;justify-content:space-between;align-items:center;gap:12px;">
+        <div><strong>Error loading order details:</strong> ${err.message || err}</div>
+        <button type="button" class="pct-ops-btn pct-ops-btn-outline" onclick="document.getElementById('pctOrderDetailModal').style.display='none'">Close</button>
+      </div>`;
     }
   };
 
@@ -1022,4 +1136,1372 @@
     injectEquipmentHistoryButtons();
   }
   document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', start) : start();
+})();
+
+/* PCT_HIDE_QUOTE_ROW_SIGN */
+(function () {
+  window.openPctSignatureModal = function () {};
+  function hideQuoteRowSignButtons() {
+    document.querySelectorAll('button, a').forEach(function (el) {
+      var txt = (el.textContent || '').trim();
+      var onclick = el.getAttribute('onclick') || '';
+      if (/^sign$/i.test(txt) && (/quot/i.test(onclick) || el.closest('table'))) {
+        if (el.closest('tr') && el.closest('table') && /quote\s*#/i.test(el.closest('table').textContent || '')) {
+          el.style.display = 'none';
+        }
+      }
+    });
+    // Si mainContent tiene una tarjeta de cotizaciones ya pintada y quedo un nodo suelto con 'Loading...' arriba
+    var main = document.getElementById('mainContent');
+    if (main && /Commercial Quotations/i.test(main.textContent || '')) {
+      Array.from(main.childNodes).forEach(function (node) {
+        if (node.nodeType === 3 && /^\s*loading\.{0,3}\s*$/i.test(node.textContent || '')) {
+          node.textContent = '';
+        } else if (node.nodeType === 1 && /^\s*loading\.{0,3}\s*$/i.test((node.textContent || '').trim()) && node.children.length === 0) {
+          node.style.display = 'none';
+        }
+      });
+    }
+  }
+  var obs = new MutationObserver(hideQuoteRowSignButtons);
+  if (document.body) obs.observe(document.body, { childList: true, subtree: true });
+  hideQuoteRowSignButtons();
+})();
+
+/* PCT_DISPATCH_STAFF_BLOCK_AND_EDIT_MODAL */
+(function () {
+  let cachedCatalog = { equipment: [], employees: [], staff: [], vehicles: [], spare_parts: [], contractors: [] };
+
+  function escHtml(v) {
+    return String(v == null ? '' : v)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function toDateInputVal(val) {
+    if (!val) return '';
+    const s = String(val);
+    if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+    const d = new Date(val);
+    if (Number.isNaN(d.getTime())) return '';
+    return d.toISOString().slice(0, 10);
+  }
+
+  function parseIdList(val) {
+    if (!val) return [];
+    if (Array.isArray(val)) return Array.from(new Set(val.map(x => String(x).trim()).filter(x => /^\d+$/.test(x))));
+    const str = String(val).trim();
+    if (!str) return [];
+    try {
+      const parsed = JSON.parse(str);
+      if (Array.isArray(parsed)) {
+        return Array.from(new Set(parsed.map(x => String(x).trim()).filter(x => /^\d+$/.test(x))));
+      }
+    } catch (_e) {}
+    return Array.from(new Set(str.split(',').map(x => x.trim()).filter(x => /^\d+$/.test(x))));
+  }
+
+  function authHeaders() {
+    const h = { 'Content-Type': 'application/json' };
+    const tok = sessionStorage.getItem('token') || localStorage.getItem('token');
+    if (tok) h['Authorization'] = 'Bearer ' + tok;
+    return h;
+  }
+
+  function injectDispatchDropdownStyles() {
+    if (document.getElementById('pctDispatchDdStyles')) return;
+    const st = document.createElement('style');
+    st.id = 'pctDispatchDdStyles';
+    st.textContent = `
+      .pct-dd-picker { position: relative; width: 100%; }
+      .pct-dd-trigger {
+        width: 100% !important; height: 38px !important; box-sizing: border-box !important;
+        padding: 0 30px 0 12px !important; border: 1px solid #cbd5e1 !important; border-radius: 8px !important;
+        background: #ffffff !important; color: #0f172a !important; font-size: 13.5px !important;
+        text-align: left !important; cursor: pointer !important; white-space: nowrap !important;
+        overflow: hidden !important; text-overflow: ellipsis !important; position: relative !important;
+        font-weight: 500 !important; display: block !important;
+      }
+      .pct-dd-trigger.placeholder { color: #64748b !important; font-weight: 400 !important; }
+      .pct-dd-trigger::after {
+        content: "▾"; position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
+        color: #475569; font-size: 12px; pointer-events: none;
+      }
+      .pct-dd-menu {
+        display: none; position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 10500;
+        background: #ffffff; border: 1px solid #cbd5e1; border-radius: 8px;
+        box-shadow: 0 12px 28px rgba(15, 23, 42, 0.18); max-height: 250px; overflow-y: auto; padding: 6px;
+      }
+      .pct-dd-picker.open .pct-dd-menu { display: block !important; }
+      .pct-dd-filter {
+        width: 100% !important; height: 32px !important; padding: 4px 8px !important;
+        margin: 0 0 6px !important; font-size: 13px !important; border: 1px solid #cbd5e1 !important;
+        border-radius: 6px !important; box-sizing: border-box !important;
+      }
+      .pct-dd-opt {
+        display: flex !important; align-items: center !important; gap: 8px !important;
+        padding: 7px 8px !important; border-radius: 6px !important; cursor: pointer !important;
+        margin: 0 !important; font-size: 13px !important; font-weight: 500 !important; color: #0f172a !important;
+      }
+      .pct-dd-opt:hover { background: #f1f5f9 !important; }
+      .pct-dd-opt input[type="checkbox"], .pct-dd-opt input[type="radio"] {
+        width: 15px !important; height: 15px !important; min-width: 15px !important;
+        margin: 0 !important; cursor: pointer !important;
+      }
+      .pct-dd-meta { font-size: 11px; color: #64748b; font-weight: 400; margin-left: 4px; }
+      .pct-dd-empty { padding: 10px; font-size: 12.5px; color: #64748b; text-align: center; }
+      .pct-classify-btn-visible { display: inline-flex !important; align-items: center !important; gap: 6px !important; }
+      .pct-eq-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+      .pct-eq-chip {
+        display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px;
+        border-radius: 999px; background: #eff6ff; border: 1px solid #bfdbfe;
+        color: #1e3a8a; font-size: 12px; font-weight: 600;
+      }
+      .pct-eq-chip button {
+        border: none; background: transparent; color: #dc2626; cursor: pointer;
+        font-weight: 800; font-size: 14px; line-height: 1; padding: 0 2px;
+      }
+    `;
+    document.head.appendChild(st);
+  }
+
+  function normEq(e) {
+    return {
+      id: e.id,
+      name: e.name || e.equipment_name || e.category || `Unit #${e.id}`,
+      model: e.model || '',
+      serial_number: e.serial_number || e.serial || 'N/A',
+      status: e.status || ''
+    };
+  }
+  function normEmp(emp) {
+    return {
+      id: emp.id,
+      full_name: emp.full_name || emp.name || emp.username || `Staff #${emp.id}`,
+      department: emp.department || emp.role || '',
+      staff_categories: Array.isArray(emp.staff_categories)
+        ? emp.staff_categories
+        : String(emp.staff_category || 'general').split(',').map(s => s.trim().toLowerCase()).filter(Boolean)
+    };
+  }
+  function normVeh(v) {
+    return {
+      id: v.id,
+      plate_number: v.plate_number || v.plate || v.license_plate || `Unit #${v.id}`,
+      make: v.make || v.brand || v.vehicle_type || '',
+      model: v.model || ''
+    };
+  }
+  function normPart(p) {
+    return {
+      id: p.id,
+      description: p.description || p.name || `Part #${p.id}`,
+      category: p.category || 'Accessory / Supply',
+      quantity: p.stock_quantity ?? p.quantity ?? p.stock ?? 0
+    };
+  }
+  function normCont(c) {
+    return {
+      id: c.id,
+      name: c.company_name || c.name || c.full_name || `Contractor #${c.id}`,
+      specialty: c.specialty || '',
+      is_active: c.is_active !== false
+    };
+  }
+
+  async function fetchCatalogData() {
+    try {
+      const [lkRes, stRes, ctRes] = await Promise.all([
+        fetch('/api/operations/lookups', { credentials: 'include' }).catch(() => null),
+        fetch('/api/staff-options', { credentials: 'include' }).catch(() => null),
+        fetch('/api/contractors', { credentials: 'include' }).catch(() => null)
+      ]);
+      const raw = lkRes && lkRes.ok ? await lkRes.json().catch(() => ({})) : {};
+      const stRaw = stRes && stRes.ok ? await stRes.json().catch(() => []) : [];
+      const ctRaw = ctRes && ctRes.ok ? await ctRes.json().catch(() => []) : [];
+      const ctArr = Array.isArray(ctRaw) ? ctRaw : (ctRaw.contractors || ctRaw.data || []);
+      const stArr = Array.isArray(stRaw) ? stRaw : (stRaw.staff || stRaw.employees || []);
+      const empFallback = (raw.employees || []).map(normEmp);
+
+      cachedCatalog = {
+        equipment: (raw.equipment || []).map(normEq),
+        employees: empFallback.length ? empFallback : stArr.map(normEmp),
+        staff: stArr.length ? stArr.map(normEmp) : empFallback,
+        vehicles: (raw.vehicles || []).map(normVeh),
+        spare_parts: (raw.spare_parts || []).map(normPart),
+        contractors: ctArr.map(normCont)
+      };
+      return cachedCatalog;
+    } catch (e) {
+      console.warn('Error loading dispatch catalog:', e);
+      return cachedCatalog;
+    }
+  }
+
+  function getStaffByCategory(category, selectedIds) {
+    const all = cachedCatalog.staff && cachedCatalog.staff.length ? cachedCatalog.staff : (cachedCatalog.employees || []);
+    const selSet = new Set(parseIdList(selectedIds));
+    const filtered = all.filter(s =>
+      (Array.isArray(s.staff_categories) && s.staff_categories.includes(category)) || selSet.has(String(s.id))
+    );
+    return filtered.length ? filtered : all;
+  }
+
+  function createDropdownPicker(container, config) {
+    injectDispatchDropdownStyles();
+    container.innerHTML = '';
+    const isMulti = !!config.multiple;
+    let selected = parseIdList(config.initialValues);
+    if (!isMulti && selected.length > 1) selected = [selected[0]];
+
+    const picker = document.createElement('div');
+    picker.className = 'pct-dd-picker';
+    picker.dataset.pickerKey = config.key || '';
+
+    const hidden = document.createElement('input');
+    hidden.type = 'hidden';
+    hidden.id = config.inputId;
+    hidden.value = isMulti ? selected.join(',') : (selected[0] || '');
+
+    const trigger = document.createElement('button');
+    trigger.type = 'button';
+    trigger.className = 'pct-dd-trigger placeholder';
+
+    const menu = document.createElement('div');
+    menu.className = 'pct-dd-menu';
+    menu.innerHTML = `<input type="text" class="pct-dd-filter" placeholder="${escHtml(config.searchPlaceholder || 'Search...')}" /><div class="pct-dd-list"></div>`;
+
+    const chipsBox = config.showChips ? document.createElement('div') : null;
+    if (chipsBox) chipsBox.className = 'pct-eq-chips';
+
+    picker.appendChild(hidden);
+    picker.appendChild(trigger);
+    picker.appendChild(menu);
+    container.appendChild(picker);
+    if (chipsBox) container.appendChild(chipsBox);
+
+    const filterInput = menu.querySelector('.pct-dd-filter');
+    const listBox = menu.querySelector('.pct-dd-list');
+
+    function resolveItem(id) {
+      const items = config.getItems(selected);
+      return items.find(it => String(it.id) === String(id))
+        || (config.allItems ? config.allItems().find(it => String(it.id) === String(id)) : null);
+    }
+
+    function renderChips() {
+      if (!chipsBox) return;
+      if (!selected.length) {
+        chipsBox.innerHTML = '<span style="font-size:12px;color:#64748b;">No additional equipment selected.</span>';
+        return;
+      }
+      chipsBox.innerHTML = selected.map(id => {
+        const it = resolveItem(id);
+        const label = it ? `${it.label}${it.meta ? ' — ' + it.meta : ''}` : `Equipment #${id}`;
+        return `<span class="pct-eq-chip"><span>${escHtml(label)}</span><button type="button" data-rm-id="${escHtml(id)}" title="Remove">&times;</button></span>`;
+      }).join('');
+      chipsBox.querySelectorAll('button[data-rm-id]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const rmId = btn.getAttribute('data-rm-id');
+          selected = selected.filter(x => x !== rmId);
+          hidden.value = isMulti ? selected.join(',') : (selected[0] || '');
+          updateLabel();
+          renderList();
+          renderChips();
+        });
+      });
+    }
+
+    function updateLabel() {
+      if (!selected.length) {
+        trigger.textContent = config.placeholder || '-- Select --';
+        trigger.classList.add('placeholder');
+        return;
+      }
+      const names = selected.map(id => {
+        const found = resolveItem(id);
+        return found ? found.label : `#${id}`;
+      });
+      trigger.textContent = isMulti && names.length > 2
+        ? `${names.length} selected: ${names.slice(0, 2).join(', ')}...`
+        : names.join(', ');
+      trigger.classList.remove('placeholder');
+    }
+
+    function renderList() {
+      const q = (filterInput.value || '').trim().toLowerCase();
+      const items = config.getItems(selected).filter(it => {
+        if (!q) return true;
+        return (`${it.label} ${it.meta || ''}`).toLowerCase().includes(q);
+      });
+
+      if (!items.length) {
+        listBox.innerHTML = '<div class="pct-dd-empty">No options available.</div>';
+        return;
+      }
+
+      let html = '';
+      if (!isMulti) {
+        html += `<label class="pct-dd-opt"><input type="radio" name="${escHtml(config.inputId)}_rad" value="" ${!selected.length ? 'checked' : ''} /><span>-- None / Unassigned --</span></label>`;
+      }
+      html += items.map(it => {
+        const idStr = String(it.id);
+        const chk = selected.includes(idStr) ? 'checked' : '';
+        const inputType = isMulti ? 'checkbox' : 'radio';
+        const nameAttr = isMulti ? '' : `name="${escHtml(config.inputId)}_rad"`;
+        return `<label class="pct-dd-opt">
+          <input type="${inputType}" ${nameAttr} value="${escHtml(idStr)}" ${chk} />
+          <span>${escHtml(it.label)}${it.meta ? `<span class="pct-dd-meta">(${escHtml(it.meta)})</span>` : ''}</span>
+        </label>`;
+      }).join('');
+      listBox.innerHTML = html;
+
+      listBox.querySelectorAll('input').forEach(inp => {
+        inp.addEventListener('change', () => {
+          if (isMulti) {
+            const val = inp.value;
+            const idx = selected.indexOf(val);
+            if (inp.checked && idx === -1) selected.push(val);
+            if (!inp.checked && idx !== -1) selected.splice(idx, 1);
+            hidden.value = selected.join(',');
+          } else {
+            selected = inp.value ? [inp.value] : [];
+            hidden.value = selected[0] || '';
+            picker.classList.remove('open');
+          }
+          updateLabel();
+          renderChips();
+        });
+      });
+    }
+
+    trigger.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const willOpen = !picker.classList.contains('open');
+      document.querySelectorAll('.pct-dd-picker.open').forEach(p => p.classList.remove('open'));
+      picker.classList.toggle('open', willOpen);
+      if (willOpen) {
+        renderList();
+        filterInput.focus();
+      }
+    });
+
+    menu.addEventListener('click', (e) => e.stopPropagation());
+    filterInput.addEventListener('input', renderList);
+
+    picker._refresh = () => {
+      selected = parseIdList(hidden.value);
+      if (!isMulti && selected.length > 1) selected = [selected[0]];
+      updateLabel();
+      renderList();
+      renderChips();
+    };
+
+    updateLabel();
+    renderList();
+    renderChips();
+    return picker;
+  }
+
+  document.addEventListener('click', () => {
+    document.querySelectorAll('.pct-dd-picker.open').forEach(p => p.classList.remove('open'));
+  });
+
+  function openClassifyStaffModal(onSaved) {
+    let modal = document.getElementById('pctClassifyStaffModal');
+    if (modal) modal.remove();
+
+    modal = document.createElement('div');
+    modal.id = 'pctClassifyStaffModal';
+    modal.className = 'pct-modal-backdrop';
+    modal.style.cssText = 'display:flex;position:fixed;inset:0;background:rgba(15,23,42,0.72);z-index:11000;align-items:center;justify-content:center;padding:16px;';
+    modal.innerHTML = `
+      <div class="pct-ops-card" style="max-width:780px;width:95vw;max-height:88vh;display:flex;flex-direction:column;margin:0;padding:0;overflow:hidden;">
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:14px 18px;background:#003B6F;color:#fff;">
+          <div>
+            <h3 style="margin:0;font-size:1.05rem;color:#fff;">Classify Staff Roles</h3>
+            <small style="color:#cbd5e1;">Assign Technician, Installation Operator, or Transport roles to filter Dispatch dropdowns.</small>
+          </div>
+          <button type="button" id="pctClassifyCloseX" style="background:transparent;border:none;color:#fff;font-size:22px;cursor:pointer;line-height:1;">&times;</button>
+        </div>
+        <div style="padding:14px 18px;border-bottom:1px solid #e2e8f0;background:#f8fafc;">
+          <input type="text" id="pctClassifySearch" class="pct-ops-input" placeholder="Search employee by name or department..." style="width:100%;" />
+        </div>
+        <div id="pctClassifyList" style="padding:14px 18px;overflow-y:auto;flex:1;">Loading staff...</div>
+        <div style="padding:12px 18px;border-top:1px solid #e2e8f0;display:flex;justify-content:space-between;align-items:center;background:#f8fafc;">
+          <span id="pctClassifyMsg" style="font-size:0.84rem;color:#005596;"></span>
+          <button type="button" id="pctClassifyDone" class="pct-ops-btn pct-ops-btn-primary">Done</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+
+    const close = async () => {
+      modal.remove();
+      await fetchCatalogData();
+      document.querySelectorAll('.pct-dd-picker').forEach(p => { if (typeof p._refresh === 'function') p._refresh(); });
+      if (typeof onSaved === 'function') onSaved();
+    };
+
+    modal.querySelector('#pctClassifyCloseX').addEventListener('click', close);
+    modal.querySelector('#pctClassifyDone').addEventListener('click', close);
+    modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
+
+    const listEl = modal.querySelector('#pctClassifyList');
+    const searchEl = modal.querySelector('#pctClassifySearch');
+    const msgEl = modal.querySelector('#pctClassifyMsg');
+
+    let staffRows = [];
+    const catsDef = [
+      { key: 'technician', label: 'Technician' },
+      { key: 'installation_operator', label: 'Installation Operator' },
+      { key: 'transport', label: 'Transport' },
+      { key: 'general', label: 'General' }
+    ];
+
+    function renderRows() {
+      const q = (searchEl.value || '').trim().toLowerCase();
+      const visible = staffRows.filter(r => !q || (`${r.name} ${r.role || ''}`).toLowerCase().includes(q));
+      if (!visible.length) {
+        listEl.innerHTML = '<div class="pct-dd-empty">No employees found.</div>';
+        return;
+      }
+      listEl.innerHTML = `
+        <table style="width:100%;border-collapse:collapse;font-size:0.86rem;">
+          <thead>
+            <tr style="text-align:left;border-bottom:2px solid #cbd5e1;color:#003B6F;">
+              <th style="padding:8px 6px;">Employee</th>
+              ${catsDef.map(c => `<th style="padding:8px 6px;text-align:center;">${escHtml(c.label)}</th>`).join('')}
+            </tr>
+          </thead>
+          <tbody>
+            ${visible.map(emp => {
+              const cats = Array.isArray(emp.staff_categories) ? emp.staff_categories : ['general'];
+              return `<tr data-emp-id="${emp.id}" style="border-bottom:1px solid #e2e8f0;">
+                <td style="padding:8px 6px;">
+                  <strong>${escHtml(emp.name)}</strong>
+                  ${emp.role ? `<div style="font-size:0.75rem;color:#64748b;">${escHtml(emp.role)}</div>` : ''}
+                </td>
+                ${catsDef.map(c => `<td style="padding:8px 6px;text-align:center;">
+                  <input type="checkbox" class="pct-cls-cb" data-cat="${c.key}" ${cats.includes(c.key) ? 'checked' : ''} style="width:16px;height:16px;cursor:pointer;" />
+                </td>`).join('')}
+              </tr>`;
+            }).join('')}
+          </tbody>
+        </table>
+      `;
+
+      listEl.querySelectorAll('tr[data-emp-id]').forEach(tr => {
+        const empId = tr.getAttribute('data-emp-id');
+        tr.querySelectorAll('.pct-cls-cb').forEach(cb => {
+          cb.addEventListener('change', async () => {
+            let selectedCats = Array.from(tr.querySelectorAll('.pct-cls-cb:checked')).map(x => x.getAttribute('data-cat'));
+            if (cb.getAttribute('data-cat') === 'general' && cb.checked) {
+              selectedCats = ['general'];
+              tr.querySelectorAll('.pct-cls-cb').forEach(x => { x.checked = (x.getAttribute('data-cat') === 'general'); });
+            } else if (cb.getAttribute('data-cat') !== 'general' && cb.checked) {
+              selectedCats = selectedCats.filter(x => x !== 'general');
+              const gCb = tr.querySelector('.pct-cls-cb[data-cat="general"]');
+              if (gCb) gCb.checked = false;
+            }
+            if (!selectedCats.length) {
+              selectedCats = ['general'];
+              const gCb = tr.querySelector('.pct-cls-cb[data-cat="general"]');
+              if (gCb) gCb.checked = true;
+            }
+
+            msgEl.textContent = 'Saving...';
+            try {
+              const res = await fetch(`/api/staff-options/${empId}/category`, {
+                method: 'PATCH',
+                headers: authHeaders(),
+                credentials: 'include',
+                body: JSON.stringify({ staff_categories: selectedCats })
+              });
+              if (!res.ok) throw new Error(`HTTP ${res.status}`);
+              const updated = await res.json();
+              const rowObj = staffRows.find(r => String(r.id) === String(empId));
+              if (rowObj) rowObj.staff_categories = updated.staff_categories || selectedCats;
+              msgEl.textContent = 'Saved.';
+            } catch (err) {
+              msgEl.textContent = 'Error saving: ' + (err.message || err);
+            }
+          });
+        });
+      });
+    }
+
+    searchEl.addEventListener('input', renderRows);
+
+    fetch('/api/staff-options', { credentials: 'include' })
+      .then(r => r.json())
+      .then(rows => {
+        staffRows = Array.isArray(rows) ? rows : [];
+        renderRows();
+      })
+      .catch(err => {
+        listEl.innerHTML = `<div class="pct-dd-empty" style="color:#dc2626;">Error loading staff: ${escHtml(err.message || err)}</div>`;
+      });
+  }
+
+  function buildStaffBlockHtml(prefix) {
+    return `
+      <div class="pct-form-section" id="${prefix}StaffSection">
+        <div class="pct-form-section-title">
+          <span>Staff & Contractor Classification</span>
+          <button type="button" id="${prefix}BtnClassifyStaff" class="pct-ops-btn pct-ops-btn-primary pct-classify-btn-visible" style="padding:5px 12px;font-size:0.8rem;text-transform:none;">
+            ⚙ Classify Staff
+          </button>
+        </div>
+        <div class="pct-grid-4">
+          <div class="pct-field">
+            <label>Technician</label>
+            <div id="${prefix}TechWrap"></div>
+          </div>
+          <div class="pct-field">
+            <label>Installation Operators</label>
+            <div id="${prefix}InstallersWrap"></div>
+          </div>
+          <div class="pct-field">
+            <label>Transport Employees</label>
+            <div id="${prefix}TranspEmpWrap"></div>
+          </div>
+          <div class="pct-field">
+            <label>Transport Contractors</label>
+            <div id="${prefix}TranspContWrap"></div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function mountExtraEquipmentPicker(wrapEl, inputId, initialIds, fallbackList) {
+    if (!wrapEl) return;
+    const eqMap = new Map();
+    (cachedCatalog.equipment || []).forEach(e => eqMap.set(String(e.id), e));
+    (Array.isArray(fallbackList) ? fallbackList : []).forEach(e => {
+      if (e && e.id && !eqMap.has(String(e.id))) eqMap.set(String(e.id), normEq(e));
+    });
+    const allEqItems = () => Array.from(eqMap.values()).map(e => ({
+      id: e.id,
+      label: e.name,
+      meta: `S/N: ${e.serial_number}${e.status ? ' · ' + e.status : ''}`
+    }));
+
+    createDropdownPicker(wrapEl, {
+      key: inputId,
+      inputId: inputId,
+      multiple: true,
+      showChips: true,
+      placeholder: '-- Add / Select Additional Equipment Units --',
+      searchPlaceholder: 'Search equipment by name or S/N...',
+      initialValues: initialIds || [],
+      allItems: allEqItems,
+      getItems: allEqItems
+    });
+  }
+
+  function populateStaffDropdowns(prefix, initialData) {
+    const d = initialData || {};
+    const instInitial = parseIdList(d.installer_ids).length ? d.installer_ids : d.installation_operator_ids;
+
+    const allStaffAsItems = () => (cachedCatalog.staff || cachedCatalog.employees || []).map(s => ({
+      id: s.id,
+      label: s.full_name,
+      meta: s.department
+    }));
+
+    const techWrap = document.getElementById(`${prefix}TechWrap`);
+    if (techWrap) {
+      createDropdownPicker(techWrap, {
+        key: `${prefix}_tech`,
+        inputId: `${prefix}TechVal`,
+        multiple: false,
+        placeholder: '-- Select Technician --',
+        searchPlaceholder: 'Search technician...',
+        initialValues: d.technician_id ? [String(d.technician_id)] : [],
+        allItems: allStaffAsItems,
+        getItems: (sel) => getStaffByCategory('technician', sel).map(s => ({ id: s.id, label: s.full_name, meta: s.department }))
+      });
+    }
+
+    const instWrap = document.getElementById(`${prefix}InstallersWrap`);
+    if (instWrap) {
+      createDropdownPicker(instWrap, {
+        key: `${prefix}_inst`,
+        inputId: `${prefix}InstallersVal`,
+        multiple: true,
+        placeholder: '-- Select Installation Operators --',
+        searchPlaceholder: 'Search operator...',
+        initialValues: instInitial,
+        allItems: allStaffAsItems,
+        getItems: (sel) => getStaffByCategory('installation_operator', sel).map(s => ({ id: s.id, label: s.full_name, meta: s.department }))
+      });
+    }
+
+    const empWrap = document.getElementById(`${prefix}TranspEmpWrap`);
+    if (empWrap) {
+      createDropdownPicker(empWrap, {
+        key: `${prefix}_tr_emp`,
+        inputId: `${prefix}TranspEmpVal`,
+        multiple: true,
+        placeholder: '-- Select Transport Employees --',
+        searchPlaceholder: 'Search transport employee...',
+        initialValues: d.transport_employee_ids,
+        allItems: allStaffAsItems,
+        getItems: (sel) => getStaffByCategory('transport', sel).map(s => ({ id: s.id, label: s.full_name, meta: s.department }))
+      });
+    }
+
+    const contWrap = document.getElementById(`${prefix}TranspContWrap`);
+    if (contWrap) {
+      const buildContItems = (sel) => {
+        const selSet = new Set(parseIdList(sel));
+        const list = (cachedCatalog.contractors || []).filter(c => c && c.id != null);
+        const activeOrSelected = list.filter(c => c.is_active !== false || selSet.has(String(c.id)));
+        const poolList = activeOrSelected.length ? activeOrSelected : list;
+        return poolList.map(c => ({
+          id: c.id,
+          label: c.name || `Contractor #${c.id}`,
+          meta: c.specialty || 'Contractor'
+        }));
+      };
+      createDropdownPicker(contWrap, {
+        key: `${prefix}_tr_cont`,
+        inputId: `${prefix}TranspContVal`,
+        multiple: true,
+        showChips: true,
+        placeholder: '-- Select Transport Contractors --',
+        searchPlaceholder: 'Search contractor...',
+        initialValues: d.transport_contractor_ids,
+        allItems: () => buildContItems(document.getElementById(`${prefix}TranspContVal`)?.value || d.transport_contractor_ids),
+        getItems: (sel) => buildContItems(sel)
+      });
+    }
+
+    const btn = document.getElementById(`${prefix}BtnClassifyStaff`);
+    if (btn && !btn.dataset.bound) {
+      btn.dataset.bound = '1';
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        openClassifyStaffModal();
+      });
+    }
+  }
+
+  function readStaffValues(prefix) {
+    const tVal = document.getElementById(`${prefix}TechVal`)?.value || '';
+    const iVal = document.getElementById(`${prefix}InstallersVal`)?.value || '';
+    const eVal = document.getElementById(`${prefix}TranspEmpVal`)?.value || '';
+    const cVal = document.getElementById(`${prefix}TranspContVal`)?.value || '';
+    return {
+      technician_id: tVal ? Number(tVal) : null,
+      installer_ids: parseIdList(iVal).join(','),
+      installation_operator_ids: parseIdList(iVal).join(','),
+      transport_employee_ids: parseIdList(eVal).join(','),
+      transport_contractor_ids: parseIdList(cVal).join(',')
+    };
+  }
+
+  if (!window._pctDispatchFetchPatched) {
+    window._pctDispatchFetchPatched = true;
+    const origFetch = window.fetch.bind(window);
+    window.fetch = async function (input, init) {
+      try {
+        const url = typeof input === 'string' ? input : (input && input.url) || '';
+        const method = init && init.method ? String(init.method).toUpperCase() : 'GET';
+        if (url.endsWith('/api/internal-orders') && method === 'POST' && init && typeof init.body === 'string') {
+          const parsed = JSON.parse(init.body);
+          const st = readStaffValues('pctCreate');
+          parsed.technician_id = st.technician_id;
+          parsed.installer_ids = st.installer_ids;
+          parsed.installation_operator_ids = st.installation_operator_ids;
+          parsed.transport_employee_ids = st.transport_employee_ids;
+          parsed.transport_contractor_ids = st.transport_contractor_ids;
+
+          const extraEqIds = parseIdList(document.getElementById('pctCreateExtraEqVal')?.value || '');
+          const mergedEqs = Array.from(new Set([
+            ...(parsed.equipment_id ? [String(parsed.equipment_id)] : []),
+            ...extraEqIds
+          ])).map(Number).filter(Boolean);
+          parsed.equipment_ids = mergedEqs;
+          if (!parsed.equipment_id && mergedEqs.length) parsed.equipment_id = mergedEqs[0];
+
+          init = Object.assign({}, init, { body: JSON.stringify(parsed) });
+        }
+      } catch (_e) {}
+      return origFetch(input, init);
+    };
+  }
+
+  window._pctMountDispatchStaff = async function mountCreateFormStaffBlock() {
+    const form = document.getElementById('pctOrderForm');
+    if (!form) return;
+
+    await fetchCatalogData();
+
+    // Montar selector de equipos adicionales en Create Dispatch Order
+    if (!document.getElementById('pctCreateExtraEqBox')) {
+      const eqField = document.getElementById('ioEquipment')?.closest('.pct-field');
+      const grid = eqField?.parentElement;
+      if (grid) {
+        const extraBox = document.createElement('div');
+        extraBox.id = 'pctCreateExtraEqBox';
+        extraBox.className = 'pct-field pct-span-2';
+        extraBox.innerHTML = `
+          <label>Additional Equipment Units (Multi-Equipment Dispatch)</label>
+          <div id="pctCreateExtraEqWrap"></div>
+        `;
+        grid.appendChild(extraBox);
+        mountExtraEquipmentPicker(extraBox.querySelector('#pctCreateExtraEqWrap'), 'pctCreateExtraEqVal', [], []);
+      }
+    }
+
+    if (!document.getElementById('pctCreateStaffSection')) {
+      const submitRow = form.querySelector('div[style*="justify-content:flex-end"]');
+      const wrapper = document.createElement('div');
+      wrapper.innerHTML = buildStaffBlockHtml('pctCreate');
+      if (submitRow && submitRow.parentElement === form) {
+        form.insertBefore(wrapper.firstElementChild, submitRow);
+      } else {
+        form.appendChild(wrapper.firstElementChild);
+      }
+      populateStaffDropdowns('pctCreate', {
+        technician_id: document.getElementById('pctCreateTechVal')?.value || '',
+        installer_ids: document.getElementById('pctCreateInstallersVal')?.value || '',
+        transport_employee_ids: document.getElementById('pctCreateTranspEmpVal')?.value || '',
+        transport_contractor_ids: document.getElementById('pctCreateTranspContVal')?.value || ''
+      });
+    } else {
+      const sec = document.getElementById('pctCreateStaffSection');
+      sec.style.display = '';
+      Array.from(sec.querySelectorAll('*')).forEach(el => {
+        if (/(AUTO-FILLED FROM QUOTATION|ASSIGNED CREW)/i.test(el.textContent || '') && el.children.length === 0) {
+          const box = el.closest('div[style*="border"]') || el;
+          box.remove();
+        }
+      });
+    }
+  };
+
+  function getPartsOptionsHtml() {
+    const parts = cachedCatalog.spare_parts || [];
+    return ['<option value="">-- Select from Warehouse Catalog --</option>'].concat(
+      parts.map(p => `<option value="${escHtml(p.id)}" data-desc="${escHtml(p.description)}" data-cat="${escHtml(p.category)}">${escHtml(p.description)} (Stock: ${escHtml(p.quantity)})</option>`)
+    ).join('');
+  }
+
+  function addDispatchPartRow(tbody, item) {
+    const it = item || {};
+    const row = document.createElement('div');
+    row.style.cssText = 'display:grid;grid-template-columns:1.3fr 1.1fr 2fr 85px 95px 38px;gap:8px;align-items:center;margin-bottom:8px;';
+    row.innerHTML = `
+      <select class="pct-ops-input pct-io-wh-select">${getPartsOptionsHtml()}</select>
+      <input type="text" class="pct-ops-input pct-io-part-cat" value="${escHtml(it.category || 'Accessory / Supply')}" placeholder="Category" />
+      <input type="text" class="pct-ops-input pct-io-part-desc" value="${escHtml(it.description || '')}" placeholder="Item description" />
+      <input type="number" step="0.01" min="0.01" class="pct-ops-input pct-io-part-qty" value="${escHtml(it.quantity != null ? it.quantity : 1)}" />
+      <input type="text" class="pct-ops-input pct-io-part-unit" value="${escHtml(it.unit || 'Unit')}" placeholder="Unit" />
+      <button type="button" class="pct-ops-btn pct-ops-btn-outline pct-io-part-del" style="padding:6px 8px;color:#dc2626;" title="Remove">&times;</button>
+    `;
+
+    const whSel = row.querySelector('.pct-io-wh-select');
+    const catInp = row.querySelector('.pct-io-part-cat');
+    const descInp = row.querySelector('.pct-io-part-desc');
+
+    // Auto-seleccionar en Warehouse Catalog si coincide con la descripcion guardada
+    const targetDesc = String(it.description || '').trim().toLowerCase();
+    if (targetDesc) {
+      const matchOpt = Array.from(whSel.options).find(opt =>
+        String(opt.getAttribute('data-desc') || '').trim().toLowerCase() === targetDesc
+      );
+      if (matchOpt) whSel.value = matchOpt.value;
+    }
+
+    whSel.addEventListener('change', () => {
+      const opt = whSel.selectedOptions[0];
+      if (!opt || !opt.value) return;
+      const d = opt.getAttribute('data-desc') || '';
+      const c = opt.getAttribute('data-cat') || '';
+      if (d) descInp.value = d;
+      if (c) catInp.value = c;
+    });
+    row.querySelector('.pct-io-part-del').addEventListener('click', () => row.remove());
+    tbody.appendChild(row);
+  }
+
+  function ensureEditModal() {
+    let modal = document.getElementById('pctEditIoModal');
+    if (modal) modal.remove();
+
+    modal = document.createElement('div');
+    modal.id = 'pctEditIoModal';
+    modal.className = 'pct-modal-backdrop';
+    modal.style.cssText = 'display:none;position:fixed;inset:0;background:rgba(15,23,42,0.7);z-index:10050;align-items:center;justify-content:center;padding:16px;';
+    modal.innerHTML = `
+      <div class="pct-ops-card" style="max-width:1180px;width:96vw;max-height:94vh;overflow-y:auto;margin:0;padding:0;">
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:14px 20px;background:#003B6F;color:#ffffff;border-radius:10px 10px 0 0;">
+          <div>
+            <h3 id="pctEditIoTitle" style="margin:0;font-size:1.08rem;color:#ffffff;">Edit Internal Dispatch Order</h3>
+            <small id="pctEditIoSub" style="color:#cbd5e1;"></small>
+          </div>
+          <button type="button" id="pctEditIoCloseX" style="background:transparent;border:none;color:#ffffff;font-size:24px;cursor:pointer;line-height:1;">&times;</button>
+        </div>
+        <form id="pctEditIoForm" style="padding:20px;">
+          <input type="hidden" id="pctEditIoId" />
+
+          <div class="pct-form-section">
+            <div class="pct-form-section-title"><span>1. Equipment, Field Crew & Logistics Schedule</span></div>
+            <div class="pct-grid-4">
+              <div class="pct-field">
+                <label>Primary Equipment Unit</label>
+                <select id="pctEditIoEq" class="pct-ops-input"></select>
+              </div>
+              <div class="pct-field">
+                <label>Status</label>
+                <select id="pctEditIoStatus" class="pct-ops-input">
+                  <option value="Staged / Prepared">Staged / Prepared</option>
+                  <option value="Delivered">Delivered</option>
+                  <option value="Rented">Rented</option>
+                  <option value="Returned / Completed">Returned / Completed</option>
+                </select>
+              </div>
+              <div class="pct-field">
+                <label>Delivery Driver / Transporter</label>
+                <select id="pctEditIoDeliv" class="pct-ops-input"></select>
+              </div>
+              <div class="pct-field">
+                <label>Installing Technician / Operator</label>
+                <select id="pctEditIoInst" class="pct-ops-input"></select>
+              </div>
+              <div class="pct-field">
+                <label>Fleet Vehicle / Truck</label>
+                <select id="pctEditIoVeh" class="pct-ops-input"></select>
+              </div>
+              <div class="pct-field">
+                <label>Scheduled Delivery Date</label>
+                <input type="date" id="pctEditIoSched" class="pct-ops-input" />
+              </div>
+              <div class="pct-field">
+                <label>Expected Return Date</label>
+                <input type="date" id="pctEditIoReturn" class="pct-ops-input" />
+              </div>
+              <div class="pct-field" style="grid-column: 1 / -1;">
+                <label>Additional Equipment Units Assigned to This Dispatch Order</label>
+                <div id="pctEditExtraEqWrap"></div>
+              </div>
+              <div class="pct-field pct-span-2">
+                <label>Delivery Site Address</label>
+                <input type="text" id="pctEditIoAddr" class="pct-ops-input" />
+              </div>
+              <div class="pct-field pct-span-2">
+                <label>Logistics Notes</label>
+                <input type="text" id="pctEditIoNotes" class="pct-ops-input" />
+              </div>
+            </div>
+          </div>
+
+          ${buildStaffBlockHtml('pctEdit')}
+
+          <div class="pct-form-section" style="margin-bottom:0;">
+            <div class="pct-form-section-title">
+              <span>3. Staged Accessories, Hoses, Ducts, Cables & Supplies</span>
+              <button type="button" id="pctEditIoAddPart" class="pct-ops-btn pct-ops-btn-outline" style="padding:5px 11px;font-size:0.8em;text-transform:none;">+ Add Supply/Accessory</button>
+            </div>
+            <div class="pct-items-header" style="grid-template-columns:1.3fr 1.1fr 2fr 85px 95px 38px;">
+              <span>Warehouse Catalog</span><span>Category</span><span>Item Description</span><span>Qty</span><span>Unit</span><span></span>
+            </div>
+            <div id="pctEditIoPartsBody"></div>
+          </div>
+
+          <div id="pctEditIoMsg" style="margin-top:10px;font-size:0.85rem;color:#dc2626;min-height:18px;"></div>
+          <div style="margin-top:14px;display:flex;justify-content:flex-end;gap:10px;padding-top:12px;border-top:1px solid #e2e8f0;">
+            <button type="button" id="pctEditIoCancel" class="pct-ops-btn pct-ops-btn-outline">Cancel</button>
+            <button type="submit" id="pctEditIoSave" class="pct-ops-btn pct-ops-btn-primary" style="padding:9px 18px;">Save Changes</button>
+          </div>
+        </form>
+      </div>
+    `;
+    document.body.appendChild(modal);
+
+    const closeModal = () => { modal.style.display = 'none'; };
+    modal.querySelector('#pctEditIoCloseX').addEventListener('click', closeModal);
+    modal.querySelector('#pctEditIoCancel').addEventListener('click', closeModal);
+    modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
+    modal.querySelector('#pctEditIoAddPart').addEventListener('click', () => {
+      addDispatchPartRow(modal.querySelector('#pctEditIoPartsBody'), { category: 'Accessory / Supply', description: '', quantity: 1, unit: 'Unit' });
+    });
+
+    modal.querySelector('#pctEditIoForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const id = modal.querySelector('#pctEditIoId').value;
+      const msgEl = modal.querySelector('#pctEditIoMsg');
+      const saveBtn = modal.querySelector('#pctEditIoSave');
+      msgEl.textContent = '';
+      saveBtn.disabled = true;
+      saveBtn.textContent = 'Saving...';
+
+      const items = Array.from(modal.querySelectorAll('#pctEditIoPartsBody > div')).map(row => ({
+        category: row.querySelector('.pct-io-part-cat').value.trim(),
+        description: row.querySelector('.pct-io-part-desc').value.trim(),
+        quantity: Number(row.querySelector('.pct-io-part-qty').value) || 1,
+        unit: row.querySelector('.pct-io-part-unit').value.trim() || 'Unit',
+        packed: true
+      })).filter(it => it.description.length > 0);
+
+      const st = readStaffValues('pctEdit');
+      const primaryEq = modal.querySelector('#pctEditIoEq').value || null;
+      const extraEqIds = parseIdList(modal.querySelector('#pctEditExtraEqVal')?.value || '');
+      const mergedEqIds = Array.from(new Set([
+        ...(primaryEq ? [String(primaryEq)] : []),
+        ...extraEqIds
+      ])).map(Number).filter(Boolean);
+
+      const payload = {
+        equipment_id: primaryEq ? Number(primaryEq) : (mergedEqIds[0] || null),
+        equipment_ids: mergedEqIds,
+        status: modal.querySelector('#pctEditIoStatus').value,
+        delivered_by_id: modal.querySelector('#pctEditIoDeliv').value || null,
+        installed_by_id: modal.querySelector('#pctEditIoInst').value || null,
+        vehicle_id: modal.querySelector('#pctEditIoVeh').value || null,
+        technician_id: st.technician_id,
+        installer_ids: st.installer_ids,
+        installation_operator_ids: st.installation_operator_ids,
+        transport_employee_ids: st.transport_employee_ids,
+        transport_contractor_ids: st.transport_contractor_ids,
+        scheduled_delivery: modal.querySelector('#pctEditIoSched').value || null,
+        expected_return: modal.querySelector('#pctEditIoReturn').value || null,
+        site_address: modal.querySelector('#pctEditIoAddr').value,
+        logistics_notes: modal.querySelector('#pctEditIoNotes').value,
+        items
+      };
+
+      try {
+        const res = await fetch(`/api/internal-orders/${id}`, {
+          method: 'PUT',
+          headers: authHeaders(),
+          credentials: 'include',
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+        closeModal();
+        const navBtn = document.getElementById('nav-pct-dispatch');
+        if (navBtn) {
+          navBtn.click();
+        } else {
+          location.reload();
+        }
+      } catch (err) {
+        msgEl.textContent = 'Error saving order: ' + (err.message || err);
+      } finally {
+        saveBtn.disabled = false;
+        saveBtn.textContent = 'Save Changes';
+      }
+    });
+
+    return modal;
+  }
+
+  function ensureSelectOption(selectEl, val, fallbackLabel) {
+    if (!selectEl || val == null || val === '') return;
+    const strVal = String(val);
+    const exists = Array.from(selectEl.options).some(opt => opt.value === strVal);
+    if (!exists) {
+      const opt = document.createElement('option');
+      opt.value = strVal;
+      opt.textContent = fallbackLabel || `#${strVal}`;
+      selectEl.appendChild(opt);
+    }
+    selectEl.value = strVal;
+  }
+
+  window._pctOpenEditOrderModal = async function (orderId) {
+    const modal = ensureEditModal();
+    const msgEl = modal.querySelector('#pctEditIoMsg');
+    msgEl.textContent = 'Loading order & catalog...';
+    modal.style.display = 'flex';
+
+    try {
+      const [cat, ordRes] = await Promise.all([
+        fetchCatalogData(),
+        fetch(`/api/internal-orders/${orderId}`, { credentials: 'include' })
+      ]);
+      const ordData = await ordRes.json().catch(() => ({}));
+      if (!ordRes.ok) throw new Error(ordData.error || `HTTP ${ordRes.status}`);
+      const o = ordData.order || ordData;
+      const partsList = Array.isArray(ordData.items) ? ordData.items : (Array.isArray(o.items) ? o.items : []);
+      const eqList = Array.isArray(ordData.equipment_list) ? ordData.equipment_list : (Array.isArray(o.equipment_list) ? o.equipment_list : []);
+      const allEqIds = parseIdList(ordData.equipment_ids || o.equipment_ids || []);
+
+      modal.querySelector('#pctEditIoId').value = o.id;
+      modal.querySelector('#pctEditIoTitle').textContent = `Edit Internal Dispatch Order (${escHtml(o.order_number || '#' + o.id)})`;
+      modal.querySelector('#pctEditIoSub').textContent = o.customer_name ? `Customer: ${o.customer_name}` : '';
+
+      const eqSel = modal.querySelector('#pctEditIoEq');
+      eqSel.innerHTML = ['<option value="">-- Select Equipment --</option>'].concat(
+        (cat.equipment || []).map(e => `<option value="${e.id}">${escHtml(pctFormatEqUnitPrefix(e))}${escHtml(e.name)} | S/N: ${escHtml(e.serial_number)} (${escHtml(e.status)})</option>`)
+      ).join('');
+      ensureSelectOption(eqSel, o.equipment_id, o.equipment_name ? `${o.equipment_name} (S/N: ${o.equipment_serial || 'N/A'})` : `Equipment #${o.equipment_id}`);
+
+      // Cargar todos los equipos adicionales (excluyendo el principal para evitar duplicacion visual)
+      const extraInitial = allEqIds.filter(id => String(id) !== String(o.equipment_id || ''));
+      mountExtraEquipmentPicker(modal.querySelector('#pctEditExtraEqWrap'), 'pctEditExtraEqVal', extraInitial, eqList);
+
+      const empOpts = ['<option value="">-- Unassigned --</option>'].concat(
+        (cat.employees || []).map(emp => `<option value="${emp.id}">${escHtml(emp.full_name)}${emp.department ? ' (' + escHtml(emp.department) + ')' : ''}</option>`)
+      ).join('');
+
+      const delivSel = modal.querySelector('#pctEditIoDeliv');
+      delivSel.innerHTML = empOpts;
+      ensureSelectOption(delivSel, o.delivered_by_id, o.delivered_by_name || `Staff #${o.delivered_by_id}`);
+
+      const instSel = modal.querySelector('#pctEditIoInst');
+      instSel.innerHTML = empOpts;
+      ensureSelectOption(instSel, o.installed_by_id, o.installed_by_name || `Staff #${o.installed_by_id}`);
+
+      const vehSel = modal.querySelector('#pctEditIoVeh');
+      vehSel.innerHTML = ['<option value="">-- Select Truck/Trailer --</option>'].concat(
+        (cat.vehicles || []).map(v => `<option value="${v.id}">${v.internal_id ? '[' + escHtml(v.internal_id) + '] ' : ''}${escHtml(v.plate_number)} - ${escHtml(v.make)} ${escHtml(v.model)}</option>`)
+      ).join('');
+      ensureSelectOption(vehSel, o.vehicle_id, o.vehicle_plate ? `${o.vehicle_plate} - ${o.vehicle_make || ''} ${o.vehicle_model || ''}` : `Vehicle #${o.vehicle_id}`);
+
+      const statusSel = modal.querySelector('#pctEditIoStatus');
+      ensureSelectOption(statusSel, o.status || 'Staged / Prepared', o.status || 'Staged / Prepared');
+
+      populateStaffDropdowns('pctEdit', o);
+
+      modal.querySelector('#pctEditIoSched').value = toDateInputVal(o.scheduled_delivery);
+      modal.querySelector('#pctEditIoReturn').value = toDateInputVal(o.expected_return);
+      modal.querySelector('#pctEditIoAddr').value = o.site_address || '';
+      modal.querySelector('#pctEditIoNotes').value = o.logistics_notes || '';
+
+      const tbody = modal.querySelector('#pctEditIoPartsBody');
+      tbody.innerHTML = '';
+      if (partsList.length) {
+        partsList.forEach(it => addDispatchPartRow(tbody, it));
+      } else {
+        addDispatchPartRow(tbody, { category: 'Accessory / Supply', description: '', quantity: 1, unit: 'Unit' });
+      }
+
+      msgEl.textContent = '';
+    } catch (err) {
+      msgEl.textContent = 'Failed to load order: ' + (err.message || err);
+    }
+  };
+
+  const domObs = new MutationObserver(() => {
+    if (document.getElementById('pctOrderForm') && (!document.getElementById('pctCreateStaffSection') || !document.getElementById('pctCreateExtraEqBox'))) {
+      window._pctMountDispatchStaff();
+    }
+  });
+  if (document.body) {
+    domObs.observe(document.body, { childList: true, subtree: true });
+  }
+  window._pctMountDispatchStaff();
+})();
+
+/* PCT_ORDER_DETAIL_EQ_VERIFY */
+(function () {
+  function escV(v) {
+    return String(v == null ? '' : v)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  window._pctRenderOrderEquipmentVerification = function (o) {
+    if (!o) return '';
+    let eqList = Array.isArray(o.equipment_list) ? o.equipment_list.slice() : [];
+    if (!eqList.length && o.equipment_id) {
+      eqList.push({
+        id: o.equipment_id,
+        name: o.equipment_name || ('Equipment #' + o.equipment_id),
+        model: o.equipment_model || '',
+        serial_number: o.equipment_serial || 'N/A',
+        status: o.equipment_status || o.status || ''
+      });
+    }
+    const items = Array.isArray(o.items) ? o.items : [];
+
+    const eqRowsHtml = eqList.length
+      ? eqList.map((eq, idx) => {
+          const isPrimary = Number(eq.id) === Number(o.equipment_id);
+          const roleBadge = isPrimary
+            ? '<span style="background:#DBEAFE;color:#1E40AF;padding:2px 7px;border-radius:999px;font-size:0.72rem;font-weight:700;">Primary</span>'
+            : '<span style="background:#F1F5F9;color:#334155;padding:2px 7px;border-radius:999px;font-size:0.72rem;font-weight:600;">Additional</span>';
+          return `
+            <tr style="border-bottom:1px solid #E2E8F0;">
+              <td style="padding:7px 8px;font-weight:600;color:#475569;">${idx + 1}</td>
+              <td style="padding:7px 8px;">${roleBadge}</td>
+              <td style="padding:7px 8px;"><strong>${escV(eq.name || ('Equipment #' + eq.id))}</strong></td>
+              <td style="padding:7px 8px;color:#475569;">${escV(eq.model || '-')}</td>
+              <td style="padding:7px 8px;">
+                <span style="font-family:monospace;font-weight:700;background:#EFF6FF;color:#003B6F;padding:2px 7px;border-radius:5px;border:1px solid #BFDBFE;">
+                  ${escV(eq.serial_number || 'N/A')}
+                </span>
+              </td>
+              <td style="padding:7px 8px;">${escV(eq.status || '-')}</td>
+              <td style="padding:7px 8px;text-align:right;white-space:nowrap;">
+                <button type="button" class="pct-ops-btn pct-ops-btn-outline" style="padding:3px 8px;font-size:0.75rem;"
+                  onclick="window._pctShowEquipmentHistory && window._pctShowEquipmentHistory(${Number(eq.id)})">
+                  Traceability
+                </button>
+              </td>
+            </tr>
+          `;
+        }).join('')
+      : '<tr><td colspan="7" style="padding:10px;color:#64748b;text-align:center;">No equipment units assigned to this order.</td></tr>';
+
+    const itemsRowsHtml = items.length
+      ? items.map((it, idx) => `
+          <tr style="border-bottom:1px solid #E2E8F0;">
+            <td style="padding:6px 8px;color:#475569;">${idx + 1}</td>
+            <td style="padding:6px 8px;color:#475569;">${escV(it.category || 'Accessory / Supply')}</td>
+            <td style="padding:6px 8px;"><strong>${escV(it.description || '')}</strong></td>
+            <td style="padding:6px 8px;font-weight:700;color:#003B6F;">${escV(it.quantity != null ? it.quantity : 1)}</td>
+            <td style="padding:6px 8px;">${escV(it.unit || 'Unit')}</td>
+            <td style="padding:6px 8px;text-align:center;">
+              ${it.packed !== false
+                ? '<span style="background:#DCFCE7;color:#166534;padding:2px 7px;border-radius:999px;font-size:0.72rem;font-weight:700;">Staged</span>'
+                : '<span style="background:#FEF3C7;color:#92400E;padding:2px 7px;border-radius:999px;font-size:0.72rem;font-weight:700;">Pending</span>'}
+            </td>
+          </tr>
+        `).join('')
+      : '<tr><td colspan="6" style="padding:10px;color:#64748b;text-align:center;">No staged accessories or supplies listed.</td></tr>';
+
+    return `
+      <div id="sec-assigned-equipment" class="pct-ops-card" style="border-left:4px solid #003B6F;margin-bottom:16px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
+          <div>
+            <h4 style="margin:0;color:#003B6F;font-size:1rem;">0. Assigned Equipment & Staged Parts to Verify</h4>
+            <small style="color:#64748b;">Corroborate serial numbers, units, and staged accessories before completing the checklist below.</small>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span style="background:#EFF6FF;color:#003B6F;border:1px solid #BFDBFE;padding:3px 10px;border-radius:999px;font-size:0.78rem;font-weight:700;">
+              ${eqList.length} Equipment Unit${eqList.length === 1 ? '' : 's'} &middot; ${items.length} Staged Item${items.length === 1 ? '' : 's'}
+            </span>
+            <button type="button" class="pct-ops-btn pct-ops-btn-outline" style="padding:4px 10px;font-size:0.78rem;"
+              onclick="var dm=document.getElementById('pctOrderDetailModal');if(dm)dm.style.display='none';if(window._pctOpenEditOrderModal)window._pctOpenEditOrderModal(${Number(o.id)});">
+              Edit Units / Parts
+            </button>
+          </div>
+        </div>
+
+        <div style="margin-bottom:12px;">
+          <div style="font-size:0.78rem;font-weight:800;text-transform:uppercase;color:#334155;margin-bottom:6px;">Assigned Equipment Units</div>
+          <div style="overflow-x:auto;">
+            <table style="width:100%;border-collapse:collapse;font-size:0.84rem;background:#ffffff;border:1px solid #E2E8F0;border-radius:6px;overflow:hidden;">
+              <thead>
+                <tr style="background:#003B6F;color:#ffffff;text-align:left;font-size:0.78rem;">
+                  <th style="padding:7px 8px;width:36px;">#</th>
+                  <th style="padding:7px 8px;">Role</th>
+                  <th style="padding:7px 8px;">Equipment</th>
+                  <th style="padding:7px 8px;">Model</th>
+                  <th style="padding:7px 8px;">Serial Number (S/N)</th>
+                  <th style="padding:7px 8px;">Status</th>
+                  <th style="padding:7px 8px;text-align:right;">History</th>
+                </tr>
+              </thead>
+              <tbody>${eqRowsHtml}</tbody>
+            </table>
+          </div>
+        </div>
+
+        <div>
+          <div style="font-size:0.78rem;font-weight:800;text-transform:uppercase;color:#334155;margin-bottom:6px;">Staged Accessories, Hoses, Cables & Supplies</div>
+          <div style="overflow-x:auto;">
+            <table style="width:100%;border-collapse:collapse;font-size:0.84rem;background:#ffffff;border:1px solid #E2E8F0;border-radius:6px;overflow:hidden;">
+              <thead>
+                <tr style="background:#334155;color:#ffffff;text-align:left;font-size:0.78rem;">
+                  <th style="padding:6px 8px;width:36px;">#</th>
+                  <th style="padding:6px 8px;">Category</th>
+                  <th style="padding:6px 8px;">Item Description</th>
+                  <th style="padding:6px 8px;">Qty</th>
+                  <th style="padding:6px 8px;">Unit</th>
+                  <th style="padding:6px 8px;text-align:center;">Status</th>
+                </tr>
+              </thead>
+              <tbody>${itemsRowsHtml}</tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    `;
+  };
+})();
+
+
+/* PCT_SINGLE_BUTTON_DISPATCH_WORKFLOW */
+(function () {
+  function getStageMeta(status) {
+    const s = String(status || 'Staged / Prepared').trim();
+    if (s === 'Dispatched') {
+      return {
+        step: 2,
+        nextStatus: 'Delivered',
+        btnLabel: 'Confirm Customer Delivery & Start Rental',
+        btnBg: '#16A34A',
+        helper: 'Equipment is currently Dispatched. Once delivered and accepted by the customer on-site, click here to mark Work Order as "Delivered to Customer" and activate the Rental.',
+        confirmText: 'Confirm equipment delivery to customer? This will mark the Work Order as "Delivered to Customer" and start the Rental as "Active".'
+      };
+    }
+    if (s === 'Delivered' || s === 'Rented') {
+      return {
+        step: 3,
+        nextStatus: 'Returned / Completed',
+        btnLabel: 'Confirm Equipment Return & Complete Order',
+        btnBg: '#0F172A',
+        helper: 'Delivered to customer & Rental is Active. Click here when equipment returns to warehouse to close Work Order & Rental and release units to Available.',
+        confirmText: 'Confirm equipment return? This will close the Work Order and Rental as Completed and return all equipment units to Available.'
+      };
+    }
+    if (s === 'Returned / Completed') {
+      return {
+        step: 4,
+        nextStatus: null,
+        btnLabel: null,
+        btnBg: '#15803D',
+        helper: 'Cycle completed: Dispatch Order, Work Order, and Rental are closed and equipment units are back to Available.'
+      };
+    }
+    return {
+      step: 1,
+      nextStatus: 'Dispatched',
+      btnLabel: 'Confirm Equipment Dispatch',
+      btnBg: '#003B6F',
+      helper: 'Verify equipment units, serial numbers, and pre-departure checklist above. Click here to dispatch: the Work Order will update to "Dispatched" with full details while Rental remains "Pending Delivery".',
+      confirmText: 'Confirm Equipment Dispatch? This will mark the Dispatch Order, Work Order (with all equipment & parts), and units as "Dispatched".'
+    };
+  }
+
+  window._pctRenderLifecycleStepper = function (o) {
+    if (!o) return '';
+    const meta = getStageMeta(o.status);
+    const steps = [
+      { n: 1, label: 'Staged / Prepared' },
+      { n: 2, label: 'Dispatched' },
+      { n: 3, label: 'Delivered & Rental Active' },
+      { n: 4, label: 'Returned / Completed' }
+    ];
+
+    setTimeout(() => {
+      if (typeof window._pctMountWorkflowFooter === 'function') {
+        window._pctMountWorkflowFooter(o);
+      }
+    }, 0);
+
+    const pills = steps.map(st => {
+      const done = meta.step > st.n;
+      const active = meta.step === st.n;
+      const bg = active ? '#003B6F' : (done ? '#DCFCE7' : '#FFFFFF');
+      const color = active ? '#FFFFFF' : (done ? '#166534' : '#64748B');
+      const border = active ? '#003B6F' : (done ? '#86EFAC' : '#CBD5E1');
+      const prefix = done ? '✓ ' : `${st.n}. `;
+      return `<span style="display:inline-flex;align-items:center;padding:5px 11px;border-radius:999px;font-size:0.8rem;font-weight:700;background:${bg};color:${color};border:1px solid ${border};">${prefix}${st.label}</span>`;
+    }).join('<span style="color:#94A3B8;font-weight:700;">→</span>');
+
+    return `
+      <div class="pct-ops-card" style="background:#F8FAFC;margin-bottom:14px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+          <div>
+            <strong style="color:#003B6F;font-size:0.9rem;">Equipment & Dispatch Lifecycle Progress:</strong>
+            <div style="margin-top:8px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">${pills}</div>
+          </div>
+          ${o.equipment_id ? `<button type="button" class="pct-ops-btn pct-ops-btn-outline" onclick="window._pctShowEquipmentHistory(${Number(o.equipment_id)})">View Equipment Traceability</button>` : ''}
+        </div>
+      </div>
+    `;
+  };
+
+  window._pctMountWorkflowFooter = function (o) {
+    const box = document.getElementById('pctOrderDetailContent');
+    if (!box || !o) return;
+
+    const oldBar = box.querySelector('#pctWorkflowFooterBar');
+    if (oldBar) oldBar.remove();
+
+    // Aclarar el texto del boton de firma para que no compita con el boton unico de avance
+    const sigBtn = box.querySelector('#btnSaveSig');
+    if (sigBtn) {
+      sigBtn.textContent = 'Save Customer Signature';
+    }
+
+    const meta = getStageMeta(o.status);
+    const bar = document.createElement('div');
+    bar.id = 'pctWorkflowFooterBar';
+    bar.className = 'pct-ops-card';
+    bar.style.cssText = 'margin-top:16px;margin-bottom:0;background:#F8FAFC;border:2px solid #003B6F;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:14px;padding:16px 18px;';
+
+    if (meta.nextStatus) {
+      bar.innerHTML = `
+        <div style="flex:1;min-width:260px;">
+          <div style="font-size:0.78rem;font-weight:800;text-transform:uppercase;color:#003B6F;letter-spacing:0.03em;">Next Operational Step</div>
+          <div style="font-size:0.86rem;color:#334155;margin-top:3px;">${meta.helper}</div>
+        </div>
+        <div>
+          <button type="button" id="pctSingleWorkflowBtn" class="pct-ops-btn" style="background:${meta.btnBg};color:#FFFFFF;border:none;padding:11px 22px;font-size:0.94rem;font-weight:700;border-radius:8px;cursor:pointer;box-shadow:0 3px 8px rgba(15,23,42,0.18);">
+            ${meta.btnLabel}
+          </button>
+        </div>
+      `;
+
+      const actionBtn = bar.querySelector('#pctSingleWorkflowBtn');
+      actionBtn.addEventListener('click', async () => {
+        if (!confirm(meta.confirmText)) return;
+        actionBtn.disabled = true;
+        actionBtn.textContent = 'Processing...';
+        try {
+          // Si hay checklist en pantalla, guardar los checks antes de despachar/entregar
+          const chkRows = box.querySelectorAll('tr[data-chk-id]');
+          if (chkRows.length) {
+            const checklist = Array.from(chkRows).map(tr => ({
+              id: Number(tr.getAttribute('data-chk-id')),
+              pre_departure_ok: Boolean(tr.querySelector('.chk-pre')?.checked),
+              customer_verified_ok: Boolean(tr.querySelector('.chk-cust')?.checked),
+              remarks: tr.querySelector('.chk-rem')?.value || ''
+            }));
+            await fetch(`/api/internal-orders/${o.id}/checklist`, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              credentials: 'include',
+              body: JSON.stringify({ checklist })
+            }).catch(() => {});
+          }
+
+          const res = await fetch(`/api/internal-orders/${o.id}/status`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
+            body: JSON.stringify({ status: meta.nextStatus })
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+
+          if (typeof window._pctOpenOrderDetail === 'function') {
+            await window._pctOpenOrderDetail(o.id);
+          }
+          const navBtn = document.getElementById('nav-pct-dispatch');
+          if (navBtn && typeof window.loadOrdersTable === 'function') {
+            await window.loadOrdersTable();
+          }
+        } catch (err) {
+          alert('Error updating status: ' + (err.message || err));
+          actionBtn.disabled = false;
+          actionBtn.textContent = meta.btnLabel;
+        }
+      });
+    } else {
+      bar.style.borderColor = '#16A34A';
+      bar.style.background = '#F0FDF4';
+      bar.innerHTML = `
+        <div style="font-size:0.9rem;font-weight:700;color:#166534;">✓ ${meta.helper}</div>
+      `;
+    }
+
+    box.appendChild(bar);
+  };
 })();
