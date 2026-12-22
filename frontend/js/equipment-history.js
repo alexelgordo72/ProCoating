@@ -10,33 +10,58 @@
     return norm(val).replace(/\s+/g, '');
   }
 
+  function addUnique(map, key, id) {
+    if (!key) return;
+    if (map.has(key) && map.get(key) !== id) {
+      map.set(key, null); // ambiguo / duplicado: no usar este índice
+    } else {
+      map.set(key, id);
+    }
+  }
+
   async function ensureEquipmentMap() {
-    if (maps && (maps.sn.size > 0 || maps.unit.size > 0 || maps.model.size > 0)) return maps;
+    if (maps) return maps;
     if (loadingPromise) return loadingPromise;
     loadingPromise = fetch('/api/operations/lookups', { credentials: 'include' })
       .then(r => (r.ok ? r.json() : { equipment: [] }))
       .then(data => {
         const sn = new Map();
-        const unit = new Map();
         const model = new Map();
+        const unit = new Map();
+        const modelUnit = new Map();
+        const qr = new Map();
+
         (data.equipment || []).forEach(e => {
+          const id = e.id;
+          const rawQr = norm(e.qr_code);
+          if (rawQr) {
+            addUnique(qr, rawQr, id);
+            addUnique(qr, compact(rawQr), id);
+          }
+
           const rawSn = norm(e.serial_number || e.serial);
           if (rawSn && rawSn !== 'n/a') {
-            sn.set(rawSn, e.id);
-            sn.set(compact(rawSn), e.id);
+            addUnique(sn, rawSn, id);
+            addUnique(sn, compact(rawSn), id);
           }
-          const rawUnit = norm(e.unit_number);
-          if (rawUnit) {
-            unit.set(rawUnit, e.id);
-            unit.set(compact(rawUnit), e.id);
-          }
+
           const rawModel = norm(e.model);
+          const rawUnit = norm(e.unit_number);
           if (rawModel) {
-            model.set(rawModel, e.id);
-            model.set(compact(rawModel), e.id);
+            addUnique(model, rawModel, id);
+            addUnique(model, compact(rawModel), id);
+          }
+          if (rawUnit) {
+            addUnique(unit, rawUnit, id);
+            addUnique(unit, compact(rawUnit), id);
+          }
+          if (rawModel && rawUnit) {
+            const key = `${compact(rawModel)}|${compact(rawUnit)}`;
+            addUnique(modelUnit, key, id);
           }
         });
-        maps = { sn, unit, model };
+
+        maps = { sn, model, unit, modelUnit, qr };
         return maps;
       })
       .finally(() => { loadingPromise = null; });
@@ -55,6 +80,12 @@
   }
 
   function findEquipmentId(txt, m) {
+    const qrMatch = txt.match(/PCT-EQ-\d+/i);
+    if (qrMatch) {
+      const byQr = m.qr.get(norm(qrMatch[0])) || m.qr.get(compact(qrMatch[0]));
+      if (byQr) return byQr;
+    }
+
     const snMatch = txt.match(/S\/N:\s*([^\|\n\r]+)/i);
     if (snMatch) {
       const rawSn = norm(snMatch[1]);
@@ -64,18 +95,24 @@
       }
     }
 
+    const modelMatch = txt.match(/Model:\s*([^\|\n\r]+)/i);
     const unitMatch = txt.match(/Unit\s*#?:\s*([^\|\n\r]+)/i);
-    if (unitMatch) {
-      const rawUnit = norm(unitMatch[1]);
-      const byUnit = m.unit.get(rawUnit) || m.unit.get(compact(rawUnit));
-      if (byUnit) return byUnit;
+    const rawModel = modelMatch ? compact(modelMatch[1]) : '';
+    const rawUnit = unitMatch ? compact(unitMatch[1]) : '';
+
+    if (rawModel && rawUnit) {
+      const byBoth = m.modelUnit.get(`${rawModel}|${rawUnit}`);
+      if (byBoth) return byBoth;
     }
 
-    const modelMatch = txt.match(/Model:\s*([^\|\n\r]+)/i);
-    if (modelMatch) {
-      const rawModel = norm(modelMatch[1]);
-      const byModel = m.model.get(rawModel) || m.model.get(compact(rawModel));
+    if (rawModel) {
+      const byModel = m.model.get(rawModel);
       if (byModel) return byModel;
+    }
+
+    if (rawUnit) {
+      const byUnit = m.unit.get(rawUnit);
+      if (byUnit) return byUnit;
     }
 
     return null;
