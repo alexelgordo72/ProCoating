@@ -187,3 +187,35 @@ flowchart LR
     M --> C3
     C3 -. "Closure & Actual Dates" .-> DB
 ```
+
+---
+
+## Predictive Risk & Rental Readiness (Location, Climate & Seasonality)
+
+Beyond tracking past orders, the ML/AI layer helps generate **reports and operational decisions** based on historical behavior, **location/zone**, **month/seasonality**, and **weather/environmental conditions** (such as rainy months or zones with voltage fluctuations/power instability).
+
+### Practical Decision Case: Preparing Before a Rental Request
+If a specific zone or industrial area historically shows power fluctuations, dust, or higher equipment stress—or if a rental falls in a high-rain/peak month—the model flags elevated risk *before* the rental is confirmed so the team can:
+1. Run a **preventive check** prior to dispatch.
+2. Prepare **key spare parts** or adjust operational/commercial planning.
+3. Review **historical incident reports** by zone, month, and equipment category.
+
+### Sample Historical & Scoring Dataset (Illustrative Example)
+
+| Zone / Location | Month / Climate Context | Historical `Not OK` Rate | Power / Stress Signal | Predicted Risk Score | Recommended Pre-Rental Action |
+| :--- | :--- | :---: | :--- | :---: | :--- |
+| North Industrial Zone | November (Heavy Rain) | High (28%) | Frequent voltage drops | **High (0.82)** | Preventive inspection + voltage/critical spares check before dispatch |
+| West Logistics Corridor | March (Dry / Warm) | Low (6%) | Stable grid / normal load | **Low (0.21)** | Standard pre-rental checklist and routine scheduling |
+| South Plant Sector | August (High Heat / Dust) | Medium (16%) | Intermittent load peaks | **Medium (0.54)** | Verify cooling/filters + monitor 7-15d maintenance window |
+
+### Rental Risk & Decision Flow
+
+```mermaid
+flowchart LR
+    R["Rental Request (Zone, Month, Equipment)"] --> Q["Query PostgreSQL (procoatingdb): History, Zone, Season, Checklists"]
+    Q --> S["ML / AI Risk & Maintenance Scoring"]
+    S --> DRisk Level
+    D -- "Low" --> A1["Standard Dispatch & Normal Schedule"]
+    D -- "Medium / High" --> A2["Pre-Rental Check, Spares Prep & Decision Report"]
+    A2 --> C["Order Execution & Closure (OK/Not OK) -> Back to procoatingdb"]
+```
