@@ -1,23 +1,43 @@
 (function () {
-  let snToId = null;
+  let maps = null;
   let loadingPromise = null;
 
+  function norm(val) {
+    return String(val || '').trim().toLowerCase();
+  }
+
+  function compact(val) {
+    return norm(val).replace(/\s+/g, '');
+  }
+
   async function ensureEquipmentMap() {
-    if (snToId && snToId.size > 0) return snToId;
+    if (maps && (maps.sn.size > 0 || maps.unit.size > 0 || maps.model.size > 0)) return maps;
     if (loadingPromise) return loadingPromise;
     loadingPromise = fetch('/api/operations/lookups', { credentials: 'include' })
       .then(r => (r.ok ? r.json() : { equipment: [] }))
       .then(data => {
-        const map = new Map();
+        const sn = new Map();
+        const unit = new Map();
+        const model = new Map();
         (data.equipment || []).forEach(e => {
-          const raw = String(e.serial_number || e.serial || '').trim().toLowerCase();
-          if (raw) {
-            map.set(raw, e.id);
-            map.set(raw.replace(/\s+/g, ''), e.id);
+          const rawSn = norm(e.serial_number || e.serial);
+          if (rawSn && rawSn !== 'n/a') {
+            sn.set(rawSn, e.id);
+            sn.set(compact(rawSn), e.id);
+          }
+          const rawUnit = norm(e.unit_number);
+          if (rawUnit) {
+            unit.set(rawUnit, e.id);
+            unit.set(compact(rawUnit), e.id);
+          }
+          const rawModel = norm(e.model);
+          if (rawModel) {
+            model.set(rawModel, e.id);
+            model.set(compact(rawModel), e.id);
           }
         });
-        snToId = map;
-        return map;
+        maps = { sn, unit, model };
+        return maps;
       })
       .finally(() => { loadingPromise = null; });
     return loadingPromise;
@@ -34,14 +54,41 @@
     alert(`Equipment: ${eq.name || ''} (S/N: ${eq.serial_number || 'N/A'})\nCurrent Status: ${eq.status || 'Available'}\nTransitions: ${hist.length}`);
   }
 
+  function findEquipmentId(txt, m) {
+    const snMatch = txt.match(/S\/N:\s*([^\|\n\r]+)/i);
+    if (snMatch) {
+      const rawSn = norm(snMatch[1]);
+      if (rawSn && rawSn !== 'n/a') {
+        const bySn = m.sn.get(rawSn) || m.sn.get(compact(rawSn));
+        if (bySn) return bySn;
+      }
+    }
+
+    const unitMatch = txt.match(/Unit\s*#?:\s*([^\|\n\r]+)/i);
+    if (unitMatch) {
+      const rawUnit = norm(unitMatch[1]);
+      const byUnit = m.unit.get(rawUnit) || m.unit.get(compact(rawUnit));
+      if (byUnit) return byUnit;
+    }
+
+    const modelMatch = txt.match(/Model:\s*([^\|\n\r]+)/i);
+    if (modelMatch) {
+      const rawModel = norm(modelMatch[1]);
+      const byModel = m.model.get(rawModel) || m.model.get(compact(rawModel));
+      if (byModel) return byModel;
+    }
+
+    return null;
+  }
+
   async function hookEquipmentCards() {
     const heading = Array.from(document.querySelectorAll('h1, h2, h3')).find(
       el => /Equipment Fleet/i.test(el.textContent || '')
     );
     if (!heading) return;
 
-    const map = await ensureEquipmentMap();
-    if (!map || map.size === 0) return;
+    const eqMaps = await ensureEquipmentMap();
+    if (!eqMaps) return;
 
     const root = heading.closest('section') || heading.parentElement?.parentElement || document.body;
     Array.from(root.querySelectorAll('div')).forEach(card => {
@@ -53,10 +100,7 @@
       );
       if (hasInner) return;
 
-      const m = txt.match(/S\/N:\s*([^\|\n\r]+)/i);
-      if (!m) return;
-      const rawSn = m[1].trim().toLowerCase();
-      const eqId = map.get(rawSn) || map.get(rawSn.replace(/\s+/g, ''));
+      const eqId = findEquipmentId(txt, eqMaps);
       if (!eqId) return;
 
       const bar = document.createElement('div');
