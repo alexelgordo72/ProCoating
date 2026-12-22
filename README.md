@@ -212,10 +212,10 @@ If a specific zone or industrial area historically shows power fluctuations, dus
 
 ```mermaid
 flowchart LR
-    R["Rental Request (Zone, Month, Equipment)"] --> Q["Query PostgreSQL (procoatingdb): History, Zone, Season, Checklists"]
+    R["Rental Request: Zone, Month, Equipment"] --> Q["Query procoatingdb: History, Zone, Season, Checklists"]
     Q --> S["ML / AI Risk & Maintenance Scoring"]
-    S --> DRisk Level
-    D -- "Low" --> A1["Standard Dispatch & Normal Schedule"]
-    D -- "Medium / High" --> A2["Pre-Rental Check, Spares Prep & Decision Report"]
-    A2 --> C["Order Execution & Closure (OK/Not OK) -> Back to procoatingdb"]
+    S --> D{"Risk Level"}
+    D -- "Low" --> A1["Standard Dispatch and Normal Schedule"]
+    D -- "Medium or High" --> A2["Pre-Rental Check, Spares Prep and Decision Report"]
+    A2 --> C["Order Execution and Closure (OK/Not OK) stored in procoatingdb"]
 ```
