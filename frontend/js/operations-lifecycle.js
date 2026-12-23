@@ -333,6 +333,40 @@ window.pctSyncScopeCheckboxes = function(textareaId, boxId) {
       }
     }
 
+    function ensureAccountingQuoteFieldVisible() {
+      const form = document.getElementById('pctQuoteForm');
+      if (!form) return;
+      let wrap = form.querySelector('#pctAccountingQuoteRow');
+      if (!wrap) {
+        wrap = document.createElement('div');
+        wrap.id = 'pctAccountingQuoteRow';
+        wrap.setAttribute('data-pct-acc-quote', '1');
+        wrap.style.cssText = 'margin-top:12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px;align-items:end;background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:10px 12px;';
+        wrap.innerHTML = `
+          <div>
+            <label for="pctApprovedAccountingQuote" style="display:block;font-weight:700;margin-bottom:4px;color:#003B6F;">Accounting Quote # (Cotización Contable)</label>
+            <input type="text" id="pctApprovedAccountingQuote" name="approved_accounting_quote" value="0" placeholder="Enter accounting quote # (e.g. 0 or #)" class="pct-ops-input" style="display:block;visibility:visible;opacity:1;background:#fff;" />
+          </div>
+        `;
+        const linesContainer = form.querySelector('#qtLinesContainer');
+        if (linesContainer && linesContainer.parentElement) {
+          linesContainer.parentElement.insertBefore(wrap, linesContainer);
+        } else {
+          form.appendChild(wrap);
+        }
+      } else {
+        wrap.style.display = 'grid';
+        wrap.style.visibility = 'visible';
+        wrap.style.opacity = '1';
+      }
+      const inp = form.querySelector('#pctApprovedAccountingQuote');
+      if (inp) {
+        inp.style.display = 'block';
+        inp.style.visibility = 'visible';
+        inp.style.opacity = '1';
+      }
+    }
+
     document.getElementById('btnToggleNewQuote').onclick = () => {
       const c = document.getElementById('newQuoteCard');
       const isOpen = c.style.display !== 'none';
@@ -341,6 +375,7 @@ window.pctSyncScopeCheckboxes = function(textareaId, boxId) {
       }
       if (!isOpen) {
         resetQuoteFormToNew();
+      ensureAccountingQuoteFieldVisible();
       }
       c.style.display = isOpen ? 'none' : 'block';
       if (!isOpen) c.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -447,7 +482,8 @@ window.pctSyncScopeCheckboxes = function(textareaId, boxId) {
       resetQuoteFormToNew();
       document.getElementById('newQuoteCard').style.display = 'none';
       await loadLookups();
-      await loadQuotationsTable();
+      ensureAccountingQuoteFieldVisible();
+    await loadQuotationsTable();
     };
 
     window._pctEditQuotation = async function (qId) {
@@ -503,6 +539,7 @@ window.pctSyncScopeCheckboxes = function(textareaId, boxId) {
         if (it.unit_price !== undefined && it.unit_price !== null) row.querySelector('.qt-price').value = it.unit_price;
       });
 
+      ensureAccountingQuoteFieldVisible();
       card.style.display = 'block';
       card.scrollIntoView({ behavior: 'smooth', block: 'start' });
     };
