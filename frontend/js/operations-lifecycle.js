@@ -394,11 +394,13 @@ window.pctSyncScopeCheckboxes = function(textareaId, boxId) {
           const currentInp = w.querySelector('#pctApprovedAccountingQuote');
           if (!currentInp || !w.querySelector('label[for="pctApprovedAccountingQuote"]')) {
             ensureAccountingQuoteFieldVisible();
-          } else if (currentInp.disabled || currentInp.readOnly || currentInp.style.pointerEvents === 'none') {
+          } else if (currentInp.disabled || currentInp.readOnly || getComputedStyle(currentInp).pointerEvents === 'none') {
+            pctAccObserver.disconnect();
             unlockAccountingQuoteInput(currentInp);
+            pctAccObserver.observe(form, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'readonly'] });
           }
         });
-        pctAccObserver.observe(form, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'readonly', 'style'] });
+        pctAccObserver.observe(form, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'readonly'] });
       }
     }
 
