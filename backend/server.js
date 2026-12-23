@@ -1949,9 +1949,6 @@ const pctCheckQuotationLock = async (id) => {
     const qRes = await pool.query('SELECT id, status FROM quotations WHERE id = $1', [id]);
     if (!qRes.rows.length) return { notFound: true };
     const status = String(qRes.rows[0].status || '').trim().toLowerCase();
-    if (status === 'approved') {
-        return { locked: true, code: 403, error: 'Approved quotations cannot be modified or deleted.' };
-    }
     if (PCT_HAS_IO_QID) {
         const ioRes = await pool.query('SELECT 1 FROM internal_orders WHERE quotation_id = $1 LIMIT 1', [id]);
         if (ioRes.rows.length) {

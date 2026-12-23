@@ -265,6 +265,15 @@ window.pctSyncScopeCheckboxes = function(textareaId, boxId) {
               </select>
             </div>
             <div><label>Valid Until</label><input type="date" id="qtValidUntil" class="pct-ops-input" /></div>
+            <div><label>Status</label>
+              <select id="qtStatus" class="pct-ops-input">
+                <option value="Draft">Draft</option>
+                <option value="Sent">Sent</option>
+                <option value="Approved">Approved</option>
+                <option value="Rejected">Rejected</option>
+                <option value="Cancelled">Cancelled</option>
+              </select>
+            </div>
           </div>
 
           <div id="pctAccountingQuoteRow" style="margin-top:12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px;align-items:end;">
@@ -313,6 +322,7 @@ window.pctSyncScopeCheckboxes = function(textareaId, boxId) {
       if (!form) return;
       form.reset();
       form.dataset.editingId = '';
+      if (document.getElementById('qtStatus')) document.getElementById('qtStatus').value = 'Draft';
       document.getElementById('pctQuoteFormTitle').textContent = 'Create Client Quotation';
       document.getElementById('btnSubmitQuoteForm').textContent = 'Save Quotation';
       document.getElementById('qtContact').innerHTML = '<option value="">-- Select Contact --</option>';
@@ -422,6 +432,7 @@ window.pctSyncScopeCheckboxes = function(textareaId, boxId) {
         contact_id: document.getElementById('qtContact').value || null,
         service_type: document.getElementById('qtServiceType').value,
         valid_until: document.getElementById('qtValidUntil').value || null,
+        status: document.getElementById('qtStatus')?.value || 'Draft',
         approved_accounting_quote: document.getElementById('pctApprovedAccountingQuote')?.value ?? '0',
         notes: document.getElementById('qtNotes').value,
         items
@@ -442,7 +453,8 @@ window.pctSyncScopeCheckboxes = function(textareaId, boxId) {
     window._pctEditQuotation = async function (qId) {
       let q = (lookups.quotations || []).find(x => Number(x.id) === Number(qId)) || {};
       try {
-        const res = await fetch(`/api/quotations/${qId}`, { credentials: 'include' });
+        let res = await fetch(`/api/quotations/${qId}/full`, { credentials: 'include' });
+        if (!res.ok) res = await fetch(`/api/quotations/${qId}`, { credentials: 'include' });
         if (res.ok) {
           const full = await res.json();
           if (full && (full.id || full.quotation)) {
@@ -468,6 +480,7 @@ window.pctSyncScopeCheckboxes = function(textareaId, boxId) {
       }, 0);
 
       if (q.service_type) document.getElementById('qtServiceType').value = q.service_type;
+      if (q.status && document.getElementById('qtStatus')) document.getElementById('qtStatus').value = q.status;
       document.getElementById('qtValidUntil').value = q.valid_until ? String(q.valid_until).slice(0, 10) : '';
       const accInput = document.getElementById('pctApprovedAccountingQuote');
       if (accInput) accInput.value = q.approved_accounting_quote ?? '0';
@@ -512,7 +525,14 @@ window.pctSyncScopeCheckboxes = function(textareaId, boxId) {
         <td>${q.contact_name || '—'}<br><small style="color:#64748b;">${q.contact_email || ''}</small></td>
         <td>${q.service_type}</td>
         <td><strong>$${Number(q.total_amount).toFixed(2)}</strong></td>
-        <td>${badge(q.status)}</td>
+        <td>
+          ${badge(q.status)}
+          <div style="margin-top:4px;">
+            <select class="pct-ops-input" style="padding:2px 6px;font-size:0.76rem;height:auto;" onchange="window._pctChangeQuoteStatus(${q.id}, this.value)">
+              ${['Draft','Sent','Approved','Rejected','Cancelled'].map(st => `<option value="${st}" ${String(q.status || '').toLowerCase() === st.toLowerCase() ? 'selected' : ''}>${st}</option>`).join('')}
+            </select>
+          </div>
+        </td>
         <td style="white-space:nowrap;">
           <button type="button" class="pct-ops-btn pct-ops-btn-outline" style="padding:5px 9px;" onclick="window._pctEditQuotation(${q.id})">Edit</button>
           <a href="/api/quotations/${q.id}/pdf" target="_blank" class="pct-ops-btn pct-ops-btn-outline" style="text-decoration:none;padding:5px 9px;">PDF</a>
@@ -522,6 +542,26 @@ window.pctSyncScopeCheckboxes = function(textareaId, boxId) {
       </tr>
     `).join('');
   }
+
+
+  window._pctChangeQuoteStatus = async function (qId, nextStatus) {
+    let res = await fetch(`/api/quotations/${qId}/status`, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+      body: JSON.stringify({ status: nextStatus })
+    });
+    if (!res.ok) {
+      res = await fetch(`/api/quotations/${qId}`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+        body: JSON.stringify({ status: nextStatus })
+      });
+    }
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      alert(err.error || 'Could not update quotation status');
+    }
+    await loadLookups();
+    await loadQuotationsTable();
+  };
 
   window._pctApproveQuote = async function (qId) {
     await fetch(`/api/quotations/${qId}/status`, {
