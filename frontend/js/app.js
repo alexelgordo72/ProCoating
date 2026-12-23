@@ -1,30 +1,103 @@
+(function () {
+  const _origFetch = window.fetch.bind(window);
+  window.fetch = function (input, init) {
+    try {
+      const url = typeof input === 'string' ? input : (input && input.url) || '';
+      if (url.indexOf('/api/') !== -1 || url.startsWith('/api')) {
+        const tok = sessionStorage.getItem('pct_jwt') || '';
+        if (tok) {
+          init = Object.assign({}, init);
+          const hdrs = new Headers(init.headers || (typeof input !== 'string' && input && input.headers) || {});
+          if (!hdrs.has('Authorization')) {
+            hdrs.set('Authorization', 'Bearer ' + tok);
+          }
+          init.headers = hdrs;
+          if (init.credentials === undefined) init.credentials = 'include';
+        }
+      }
+    } catch (_) {}
+    return _origFetch(input, init);
+  };
+})();
+
+function pctAuthHeaders(extra = {}) {
+  let tok = '';
+  try { tok = sessionStorage.getItem('pct_jwt') || ''; } catch (_) {}
+  return tok ? Object.assign({ 'Authorization': 'Bearer ' + tok }, extra) : extra;
+}
+
 let currentUser = null;
 let charts = {};
 
+(function () {
+    if (window.__pctAuthFetchWrapped) return;
+    window.__pctAuthFetchWrapped = true;
+    const origFetch = window.fetch.bind(window);
+    window.fetch = function (input, init) {
+        try {
+            const url = typeof input === 'string' ? input : (input && input.url) || '';
+            if (url.startsWith('/api/') || url.includes('/api/')) {
+                init = Object.assign({}, init || {});
+                if (!init.credentials) init.credentials = 'include';
+                const tok = sessionStorage.getItem('pct_jwt') || localStorage.getItem('pct_jwt') || sessionStorage.getItem('token') || localStorage.getItem('token') || '';
+                if (tok) {
+                    const h = new Headers(init.headers || {});
+                    if (!h.has('Authorization')) h.set('Authorization', 'Bearer ' + tok);
+                    init.headers = h;
+                }
+            }
+        } catch (_) {}
+        return origFetch(input, init);
+    };
+})();
+
 async function checkAuth() {
     try {
-        const res = await fetch('/api/auth/me', { credentials: 'include' });
-        if (!res.ok) { window.location.href = '/login.html'; return false; }
+        const tok = sessionStorage.getItem('pct_jwt') || localStorage.getItem('pct_jwt') || sessionStorage.getItem('token') || localStorage.getItem('token') || '';
+        const headers = tok ? { 'Authorization': 'Bearer ' + tok } : {};
+        const res = await fetch('/api/auth/me', { credentials: 'include', headers });
+        if (!res.ok) {
+            try {
+                ['pct_jwt', 'token'].forEach(k => { sessionStorage.removeItem(k); localStorage.removeItem(k); });
+            } catch (_) {}
+            window.location.href = '/login.html';
+            return false;
+        }
         currentUser = await res.json();
-        document.getElementById('userName').innerText = currentUser.username;
-        document.getElementById('userRole').innerText = currentUser.role;
-        loadNotifications();
+        try {
+            const uEl = document.getElementById('userName');
+            const rEl = document.getElementById('userRole');
+            if (uEl) uEl.innerText = currentUser.username || currentUser.full_name || '';
+            if (rEl) rEl.innerText = currentUser.role || '';
+            if (typeof loadNotifications === 'function') loadNotifications();
+        } catch (uiErr) {
+            console.error('UI init warning after auth:', uiErr);
+        }
         return true;
-    } catch(error) { window.location.href = '/login.html'; return false; }
+    } catch (error) {
+        console.error('checkAuth failed:', error);
+        window.location.href = '/login.html';
+        return false;
+    }
 }
 
-async function logout() { 
-    await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' }); 
-    window.location.href = '/login.html'; 
+async function logout() {
+    try { await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' }); } catch (_) {}
+    try {
+        ['pct_jwt', 'token'].forEach(k => { sessionStorage.removeItem(k); localStorage.removeItem(k); });
+    } catch (_) {}
+    window.location.href = '/login.html';
 }
 
 async function loadPage(page) {
     if (!currentUser) return;
-    if (page === 'dashboard') await loadDashboard();
+    if (page === 'dashboard') { if (typeof loadDashboard === 'function') await loadDashboard(); }
     else if (page === 'customers') await loadCustomers();
     else if (page === 'equipment') await loadEquipment();
+    else if (page === 'vehicles') await loadVehicles();
     else if (page === 'rentals') await loadRentals();
     else if (page === 'workorders') await loadWorkOrders();
+    else if (page === 'maintenance') { if (typeof loadMaintenanceModule === 'function') await loadMaintenanceModule(); }
     else if (page === 'inventory') await loadInventory();
     else if (page === 'purchaseorders') await loadPurchaseOrders();
     else if (page === 'reports') await loadReports();
