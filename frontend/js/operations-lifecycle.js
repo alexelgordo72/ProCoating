@@ -372,6 +372,14 @@ window.pctSyncScopeCheckboxes = function(textareaId, boxId) {
       }
       wrap.style.cssText = 'margin-top:12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px;align-items:end;background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:10px 12px;min-height:74px;visibility:visible;opacity:1;pointer-events:auto;position:relative;z-index:2;';
 
+      const allAcc = Array.from(document.querySelectorAll('#pctApprovedAccountingQuote'));
+      if (allAcc.length > 1) {
+        allAcc.slice(1).forEach(extra => {
+          const extraWrap = extra.closest('[data-pct-acc-quote="1"]');
+          if (extraWrap) extraWrap.remove();
+          else extra.remove();
+        });
+      }
       const existingInp = wrap.querySelector('#pctApprovedAccountingQuote') || document.getElementById('pctApprovedAccountingQuote');
       const prevVal = existingInp ? existingInp.value : '0';
 

@@ -210,7 +210,7 @@ window.pctSyncScopeCheckboxes = function(textareaId, boxId) {
       await loadNextSeq();
       if (document.body) {
         const obs = new MutationObserver(scheduleRunAll);
-        obs.observe(document.body, { childList: true, subtree: true });
+        // observer desactivado para evitar duplicados e issues
       }
     };
 
@@ -1974,7 +1974,7 @@ window.pctSyncScopeCheckboxes = function(textareaId, boxId) {
     return null;
   }
 
-  function injectAccountingQuoteField() {
+  function injectAccountingQuoteField() { return;
     if (!document.body) return;
     var existingAcc = document.getElementById('pctApprovedAccountingQuote');
     if (existingAcc) {
@@ -2027,7 +2027,7 @@ window.pctSyncScopeCheckboxes = function(textareaId, boxId) {
       injectAccountingQuoteField();
     } else {
       document.addEventListener('DOMContentLoaded', function () {
-        obs.observe(document.body, { childList: true, subtree: true });
+        // observer desactivado para evitar duplicados e issues
         injectAccountingQuoteField();
       });
     }
