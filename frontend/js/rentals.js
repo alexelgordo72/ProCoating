@@ -173,7 +173,11 @@ async function loadRentals() {
     ensurePctModernUiStyles();
     const res = await fetch('/api/rentals');
     const rentals = await res.json();
-    window._pctRentalsCache = Array.isArray(rentals) ? rentals : [];
+    const allRentals = Array.isArray(rentals) ? rentals : [];
+    window._pctRentalsCache = allRentals.filter(r => {
+        const st = String(r.status || '').trim().toLowerCase();
+        return !['returned', 'return'].includes(st) && !r.pickup_date;
+    });
     document.getElementById('mainContent').innerHTML = `
         <div class="pct-ui-card">
             <div class="pct-ui-header">
