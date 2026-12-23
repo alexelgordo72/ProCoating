@@ -333,6 +333,8 @@ window.pctSyncScopeCheckboxes = function(textareaId, boxId) {
       }
     }
 
+    let pctAccObserver = null;
+
     function ensureAccountingQuoteFieldVisible() {
       const form = document.getElementById('pctQuoteForm');
       if (!form) return;
@@ -348,27 +350,41 @@ window.pctSyncScopeCheckboxes = function(textareaId, boxId) {
           form.appendChild(wrap);
         }
       }
-      wrap.style.cssText = 'margin-top:12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px;align-items:end;background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:10px 12px;min-height:68px;visibility:visible;opacity:1;';
+      wrap.style.cssText = 'margin-top:12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px;align-items:end;background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:10px 12px;min-height:74px;visibility:visible;opacity:1;';
 
-      let inp = wrap.querySelector('#pctApprovedAccountingQuote');
-      const prevVal = inp ? inp.value : (document.getElementById('pctApprovedAccountingQuote')?.value ?? '0');
-      if (!inp || !wrap.querySelector('label[for="pctApprovedAccountingQuote"]')) {
+      const existingInp = wrap.querySelector('#pctApprovedAccountingQuote') || document.getElementById('pctApprovedAccountingQuote');
+      const prevVal = existingInp ? existingInp.value : '0';
+
+      if (!wrap.querySelector('#pctApprovedAccountingQuote') || !wrap.querySelector('label[for="pctApprovedAccountingQuote"]')) {
         wrap.innerHTML = `
           <div style="display:block;visibility:visible;opacity:1;">
             <label for="pctApprovedAccountingQuote" style="display:block;font-weight:700;margin-bottom:4px;color:#003B6F;">Accounting Quote # (Cotización Contable)</label>
             <input type="text" id="pctApprovedAccountingQuote" name="approved_accounting_quote" value="${String(prevVal).replace(/"/g, '&quot;')}" placeholder="Enter accounting quote # (e.g. 0 or #)" class="pct-ops-input" style="display:block;width:100%;height:38px;visibility:visible;opacity:1;background:#fff;" />
           </div>
         `;
-        inp = wrap.querySelector('#pctApprovedAccountingQuote');
-      } else {
+      }
+
+      const inp = wrap.querySelector('#pctApprovedAccountingQuote');
+      if (inp) {
         inp.style.display = 'block';
         inp.style.width = '100%';
         inp.style.height = '38px';
         inp.style.visibility = 'visible';
         inp.style.opacity = '1';
       }
+
+      if (!pctAccObserver) {
+        pctAccObserver = new MutationObserver(() => {
+          const w = document.getElementById('pctAccountingQuoteRow');
+          if (w && (!w.querySelector('#pctApprovedAccountingQuote') || !w.querySelector('label[for="pctApprovedAccountingQuote"]'))) {
+            ensureAccountingQuoteFieldVisible();
+          }
+        });
+        pctAccObserver.observe(form, { childList: true, subtree: true });
+      }
     }
 
+    window.pctEnsureAccountingQuoteField = ensureAccountingQuoteFieldVisible;
     document.getElementById('btnToggleNewQuote').onclick = () => {
       const c = document.getElementById('newQuoteCard');
       const isOpen = c.style.display !== 'none';
