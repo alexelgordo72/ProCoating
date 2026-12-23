@@ -248,8 +248,11 @@ window.pctSyncScopeCheckboxes = function(textareaId, boxId) {
       </div>
 
       <div id="newQuoteCard" class="pct-ops-card" style="display:none;">
-        <h3 style="margin-top:0;color:#003B6F;">Create Client Quotation</h3>
-        <form id="pctQuoteForm">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px;">
+          <h3 id="pctQuoteFormTitle" style="margin:0;color:#003B6F;">Create Client Quotation</h3>
+          <button type="button" class="pct-ops-btn pct-ops-btn-outline" id="btnCancelQuoteEdit" style="padding:5px 10px;">Close / Cancel</button>
+        </div>
+        <form id="pctQuoteForm" data-editing-id="">
           <div class="pct-ops-grid">
             <div><label>Customer *</label><select id="qtCustomer" class="pct-ops-input" required><option value="">-- Select Customer --</option>${custOpts}</select></div>
             <div><label>Customer Contact</label><select id="qtContact" class="pct-ops-input"><option value="">-- Select Contact --</option></select></div>
@@ -284,8 +287,8 @@ window.pctSyncScopeCheckboxes = function(textareaId, boxId) {
             <div id="pctQtScopeOpts" style="display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 8px 0;"><label style="display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border:1px solid #cbd5e1;border-radius:6px;background:#f8fafc;font-size:12.5px;font-weight:600;color:#0f172a;cursor:pointer;user-select:none;"><input type="checkbox" data-scope-opt="Includes installation" onchange="window.pctToggleScopeOption('qtNotes', 'Includes installation', this.checked)" style="margin:0;cursor:pointer;" /><span>Includes installation</span></label><label style="display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border:1px solid #cbd5e1;border-radius:6px;background:#f8fafc;font-size:12.5px;font-weight:600;color:#0f172a;cursor:pointer;user-select:none;"><input type="checkbox" data-scope-opt="Includes transportation" onchange="window.pctToggleScopeOption('qtNotes', 'Includes transportation', this.checked)" style="margin:0;cursor:pointer;" /><span>Includes transportation</span></label><label style="display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border:1px solid #cbd5e1;border-radius:6px;background:#f8fafc;font-size:12.5px;font-weight:600;color:#0f172a;cursor:pointer;user-select:none;"><input type="checkbox" data-scope-opt="Includes water pump" onchange="window.pctToggleScopeOption('qtNotes', 'Includes water pump', this.checked)" style="margin:0;cursor:pointer;" /><span>Includes water pump</span></label><label style="display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border:1px solid #cbd5e1;border-radius:6px;background:#f8fafc;font-size:12.5px;font-weight:600;color:#0f172a;cursor:pointer;user-select:none;"><input type="checkbox" data-scope-opt="Includes transformer" onchange="window.pctToggleScopeOption('qtNotes', 'Includes transformer', this.checked)" style="margin:0;cursor:pointer;" /><span>Includes transformer</span></label></div>
             <textarea id="qtNotes" rows="2" class="pct-ops-input" oninput="window.pctSyncScopeCheckboxes('qtNotes', 'pctQtScopeOpts')" placeholder="Include delivery terms, rigging requirements, electrical hookup notes, or coating warranty..."></textarea>
           </div>
-          <div style="margin-top:14px;text-align:right;">
-            <button type="submit" class="pct-ops-btn pct-ops-btn-green">Save Quotation</button>
+          <div style="margin-top:14px;display:flex;justify-content:flex-end;gap:10px;">
+            <button type="submit" id="btnSubmitQuoteForm" class="pct-ops-btn pct-ops-btn-green">Save Quotation</button>
           </div>
         </form>
       </div>
@@ -298,9 +301,46 @@ window.pctSyncScopeCheckboxes = function(textareaId, boxId) {
       </div>
     `;
 
+    function hasQuoteFormData() {
+      const cust = document.getElementById('qtCustomer')?.value || '';
+      const notes = (document.getElementById('qtNotes')?.value || '').trim();
+      const descs = Array.from(document.querySelectorAll('#qtLinesContainer .qt-desc')).map(el => el.value.trim()).filter(Boolean);
+      return Boolean(cust || notes || descs.length > 0);
+    }
+
+    function resetQuoteFormToNew() {
+      const form = document.getElementById('pctQuoteForm');
+      if (!form) return;
+      form.reset();
+      form.dataset.editingId = '';
+      document.getElementById('pctQuoteFormTitle').textContent = 'Create Client Quotation';
+      document.getElementById('btnSubmitQuoteForm').textContent = 'Save Quotation';
+      document.getElementById('qtContact').innerHTML = '<option value="">-- Select Contact --</option>';
+      document.getElementById('qtLinesContainer').innerHTML = '';
+      addQuoteLine();
+      if (typeof window.pctSyncScopeCheckboxes === 'function') {
+        window.pctSyncScopeCheckboxes('qtNotes', 'pctQtScopeOpts');
+      }
+    }
+
     document.getElementById('btnToggleNewQuote').onclick = () => {
       const c = document.getElementById('newQuoteCard');
-      c.style.display = c.style.display === 'none' ? 'block' : 'none';
+      const isOpen = c.style.display !== 'none';
+      if (isOpen && hasQuoteFormData()) {
+        if (!confirm('You have unsaved quotation data. Are you sure you want to hide the form?')) return;
+      }
+      if (!isOpen) {
+        resetQuoteFormToNew();
+      }
+      c.style.display = isOpen ? 'none' : 'block';
+      if (!isOpen) c.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    };
+
+    document.getElementById('btnCancelQuoteEdit').onclick = () => {
+      const c = document.getElementById('newQuoteCard');
+      if (hasQuoteFormData() && !confirm('Discard changes in the quotation form?')) return;
+      resetQuoteFormToNew();
+      c.style.display = 'none';
     };
 
     document.getElementById('qtCustomer').onchange = (e) => {
@@ -364,6 +404,8 @@ window.pctSyncScopeCheckboxes = function(textareaId, boxId) {
 
     document.getElementById('pctQuoteForm').onsubmit = async (e) => {
       e.preventDefault();
+      const form = e.currentTarget;
+      const editId = (form.dataset.editingId || '').trim();
       const items = Array.from(document.querySelectorAll('#qtLinesContainer > div')).map(row => {
         const selOpt = row.querySelector('.qt-catalog').selectedOptions[0];
         return {
@@ -375,21 +417,81 @@ window.pctSyncScopeCheckboxes = function(textareaId, boxId) {
           unit_price: row.querySelector('.qt-price').value
         };
       });
-      const res = await fetch('/api/quotations', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
-        body: JSON.stringify({
-          customer_id: document.getElementById('qtCustomer').value,
-          contact_id: document.getElementById('qtContact').value || null,
-          service_type: document.getElementById('qtServiceType').value,
-          valid_until: document.getElementById('qtValidUntil').value || null,
-          notes: document.getElementById('qtNotes').value,
-          items
-        })
+      const payload = {
+        customer_id: document.getElementById('qtCustomer').value,
+        contact_id: document.getElementById('qtContact').value || null,
+        service_type: document.getElementById('qtServiceType').value,
+        valid_until: document.getElementById('qtValidUntil').value || null,
+        approved_accounting_quote: document.getElementById('pctApprovedAccountingQuote')?.value ?? '0',
+        notes: document.getElementById('qtNotes').value,
+        items
+      };
+      const url = editId ? `/api/quotations/${editId}` : '/api/quotations';
+      const method = editId ? 'PUT' : 'POST';
+      const res = await fetch(url, {
+        method, headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+        body: JSON.stringify(payload)
       });
       if (!res.ok) { const err = await res.json().catch(() => ({})); alert(err.error || 'Error saving quote'); return; }
+      resetQuoteFormToNew();
       document.getElementById('newQuoteCard').style.display = 'none';
       await loadLookups();
       await loadQuotationsTable();
+    };
+
+    window._pctEditQuotation = async function (qId) {
+      let q = (lookups.quotations || []).find(x => Number(x.id) === Number(qId)) || {};
+      try {
+        const res = await fetch(`/api/quotations/${qId}`, { credentials: 'include' });
+        if (res.ok) {
+          const full = await res.json();
+          if (full && (full.id || full.quotation)) {
+            q = full.quotation ? { ...full.quotation, items: full.items || full.quotation.items || [] } : full;
+          }
+        }
+      } catch (_) {}
+
+      const form = document.getElementById('pctQuoteForm');
+      const card = document.getElementById('newQuoteCard');
+      if (!form || !card) return;
+
+      form.dataset.editingId = String(q.id || qId);
+      document.getElementById('pctQuoteFormTitle').textContent = `Edit Quotation #${q.quote_number || qId}`;
+      document.getElementById('btnSubmitQuoteForm').textContent = 'Update Quotation';
+
+      const custSel = document.getElementById('qtCustomer');
+      custSel.value = q.customer_id ? String(q.customer_id) : '';
+      custSel.dispatchEvent(new Event('change'));
+      setTimeout(() => {
+        const contactSel = document.getElementById('qtContact');
+        if (contactSel && q.contact_id) contactSel.value = String(q.contact_id);
+      }, 0);
+
+      if (q.service_type) document.getElementById('qtServiceType').value = q.service_type;
+      document.getElementById('qtValidUntil').value = q.valid_until ? String(q.valid_until).slice(0, 10) : '';
+      const accInput = document.getElementById('pctApprovedAccountingQuote');
+      if (accInput) accInput.value = q.approved_accounting_quote ?? '0';
+      document.getElementById('qtNotes').value = q.notes || '';
+      if (typeof window.pctSyncScopeCheckboxes === 'function') {
+        window.pctSyncScopeCheckboxes('qtNotes', 'pctQtScopeOpts');
+      }
+
+      const container = document.getElementById('qtLinesContainer');
+      container.innerHTML = '';
+      const items = Array.isArray(q.items) && q.items.length ? q.items : [{}];
+      items.forEach(it => {
+        addQuoteLine();
+        const rows = container.querySelectorAll(':scope > div');
+        const row = rows[rows.length - 1];
+        if (!row) return;
+        if (it.item_type) row.querySelector('.qt-type').value = it.item_type;
+        if (it.description) row.querySelector('.qt-desc').value = it.description;
+        if (it.quantity !== undefined && it.quantity !== null) row.querySelector('.qt-qty').value = it.quantity;
+        if (it.unit_price !== undefined && it.unit_price !== null) row.querySelector('.qt-price').value = it.unit_price;
+      });
+
+      card.style.display = 'block';
+      card.scrollIntoView({ behavior: 'smooth', block: 'start' });
     };
 
     await loadQuotationsTable();
@@ -412,6 +514,7 @@ window.pctSyncScopeCheckboxes = function(textareaId, boxId) {
         <td><strong>$${Number(q.total_amount).toFixed(2)}</strong></td>
         <td>${badge(q.status)}</td>
         <td style="white-space:nowrap;">
+          <button type="button" class="pct-ops-btn pct-ops-btn-outline" style="padding:5px 9px;" onclick="window._pctEditQuotation(${q.id})">Edit</button>
           <a href="/api/quotations/${q.id}/pdf" target="_blank" class="pct-ops-btn pct-ops-btn-outline" style="text-decoration:none;padding:5px 9px;">PDF</a>
           ${q.contact_email ? `<a href="mailto:${q.contact_email}?subject=${encodeURIComponent('PRO-Coating Quotation ' + q.quote_number)}&body=${encodeURIComponent('Dear ' + (q.contact_name || 'Customer') + ',\n\nPlease find attached our quotation ' + q.quote_number + ' for ' + q.service_type + '.\n\nBest regards,\nPRO-Coating Treatments Inc.\n787-309-8738 | sales@procoatingpr.com')}" class="pct-ops-btn pct-ops-btn-outline" style="text-decoration:none;padding:5px 9px;">Email</a>` : ''}
           ${q.status !== 'Approved' ? `<button class="pct-ops-btn pct-ops-btn-green" style="padding:5px 9px;" onclick="window._pctApproveQuote(${q.id})">Approve & Dispatch</button>` : `<button class="pct-ops-btn pct-ops-btn-primary" style="padding:5px 9px;" onclick="window._pctConvertQuote(${q.id})">+ Dispatch Order</button>`}
