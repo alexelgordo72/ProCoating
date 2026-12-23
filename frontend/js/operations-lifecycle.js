@@ -276,10 +276,10 @@ window.pctSyncScopeCheckboxes = function(textareaId, boxId) {
             </div>
           </div>
 
-          <div id="pctAccountingQuoteRow" style="margin-top:12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px;align-items:end;">
+          <div id="pctAccountingQuoteRow" data-pct-acc-quote="1" style="margin-top:12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px;align-items:end;background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:10px 12px;">
             <div>
-              <label for="pctApprovedAccountingQuote" style="display:block;font-weight:600;margin-bottom:4px;color:#003B6F;">Accounting Quote #</label>
-              <input type="text" id="pctApprovedAccountingQuote" name="approved_accounting_quote" value="0" class="pct-ops-input" style="display:block;visibility:visible;opacity:1;" />
+              <label for="pctApprovedAccountingQuote" style="display:block;font-weight:700;margin-bottom:4px;color:#003B6F;">Accounting Quote # (Cotización Contable)</label>
+              <input type="text" id="pctApprovedAccountingQuote" name="approved_accounting_quote" value="0" placeholder="Enter accounting quote # (e.g. 0 or #)" class="pct-ops-input" style="display:block;visibility:visible;opacity:1;background:#fff;" />
             </div>
           </div>
 
